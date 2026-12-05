@@ -1,0 +1,19 @@
+:root { --book-ink: #203a45; --book-accent: #236a71; }
+body { color: #26343b; font-size: 1.04rem; }
+h1, h2, h3, .sidebar-title { color: var(--book-ink); }
+h1 { font-weight: 650; letter-spacing: -.025em; }
+h2 { margin-top: 2.2rem; }
+a { color: var(--book-accent); }
+.sidebar-item-text { line-height: 1.35; }
+pre.sourceCode { border-radius: .3rem; }
+.cell-output-display { max-width: 100%; overflow-x: auto; }
+.cell-output-display img { max-width: 100%; height: auto; }
+a:focus-visible, button:focus-visible, input:focus-visible {
+  outline: 3px solid var(--book-accent);
+  outline-offset: 3px;
+}
+.callout { border-radius: .2rem; }
+.quarto-figure { margin: 1.6rem 0; }
+table { font-size: .94rem; }
+@media (max-width: 767px) { body { font-size: 1rem; } }
+@media print { .sidebar, .quarto-secondary-nav { display: none; } }
