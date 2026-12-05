@@ -1,0 +1,475 @@
+# Models for Categorical Outcomes {#sec-categorical-outcomes}
+
+Does a student report belonging at school? How strongly? These questions concern the same topic, but their answers have different forms. We will use binary and ordinal versions of a prepared belonging outcome to see how the model and its interpretation change. Then we will fit a multinomial model for categories with no inherent ranking.
+
+## Learning objectives
+
+By the end of this chapter, you should be able to:
+
+- Choose a binary, ordinal, or nominal model based on the outcome's categories.
+- Check outcome coding, missing values, factor order, and reference groups.
+- Distinguish probabilities, percentage points, odds, and odds ratios.
+- Create explicit prediction profiles and check category probabilities.
+- Use a proportional-odds diagnostic to assess an ordinal model's restriction.
+
+::: {.callout-note title="Scope of the examples"}
+These are unweighted models of a prepared U.S. PISA 2015 teaching extract. The file omits school identifiers and survey design variables. The examples teach model fitting and interpretation; their standard errors and p values do not support PISA population inference. No achievement plausible values are used in this chapter. The [PISA analysis guide](../appendices/pisa-analysis.qmd) explains the broader research workflow.
+:::
+
+## Set up and check the outcomes
+
+```{r}
+library(dplyr)
+library(readr)
+library(tidyr)
+library(ggplot2)
+
+# Use MASS::polr(), brant::brant(), and nnet::multinom() explicitly below.
+df_pisa <- read_csv("data/pisa/pisa-belonging.csv", show_col_types = FALSE)
+```
+
+The file has six columns:
+
+| Variable | Meaning in the course extract |
+|---|---|
+| `escs` | Family economic, social, and cultural status index. Zero is a scale reference point. |
+| `age` | Student age in years. |
+| `female` | Course indicator coded 1 for female and 0 for male. |
+| `immig` | Native, second-generation, or first-generation immigration category. |
+| `belong_4level` | Prepared teaching outcome coded 1 through 4, with higher values representing greater belonging in the example. |
+| `belong_binary` | Supplied binary outcome. We will audit it before fitting a model. |
+
+The file supplies a four-level teaching outcome without identifying an original questionnaire item. We use generic labels, `Level-1` through `Level-4`, to practice ordinal modeling. This variable does not establish a validated belonging scale. See the [outcome definitions](../appendices/data-guide.qmd#sec-belonging-coding) before interpreting it.
+
+Start with a cross-tabulation that includes missing values:
+
+```{r}
+with(df_pisa, table(belong_4level, belong_binary, useNA = "ifany"))
+```
+
+For observed four-level responses, levels 1 and 2 map to 0, and levels 3 and 4 map to 1. But all `r sum(is.na(df_pisa$belong_4level))` missing four-level responses also have a supplied binary value of 0. An unknown response should remain unknown. Preserve the supplied column in memory and reconstruct the binary outcome explicitly:
+
+```{r}
+df_pisa <- df_pisa %>%
+  rename(belong_binary_course = belong_binary) %>%
+  mutate(
+    belong_binary = case_when(
+      belong_4level %in% c(1, 2) ~ 0L,
+      belong_4level %in% c(3, 4) ~ 1L,
+      .default = NA_integer_
+    ),
+    belong_ordered = ordered(
+      belong_4level,
+      levels = 1:4,
+      labels = c("Level-1", "Level-2", "Level-3", "Level-4")
+    ),
+    immig = factor(
+      immig,
+      levels = c("Native", "Second-Generation", "First-Generation")
+    )
+  )
+
+with(df_pisa, table(belong_4level, belong_binary, useNA = "ifany"))
+levels(df_pisa$belong_ordered)
+levels(df_pisa$immig)
+```
+
+The binary threshold follows the observed mapping in the course extract. It is a teaching choice: combining categories discards distinctions between levels 1 and 2 and between levels 3 and 4. The original CSV remains unchanged.
+
+### Make the analysis sample visible
+
+We will compare simple and adjusted belonging models on the same complete-case sample. This keeps changes in sample composition from being mixed into those comparisons.
+
+```{r}
+belong_vars <- c("belong_binary", "belong_ordered", "escs",
+                 "age", "female", "immig")
+
+df_pisa %>%
+  summarise(across(all_of(belong_vars), ~ sum(is.na(.x))))
+
+df_belong <- df_pisa %>%
+  drop_na(all_of(belong_vars))
+
+tibble(
+  supplied_rows = nrow(df_pisa),
+  analysis_rows = nrow(df_belong),
+  excluded_rows = nrow(df_pisa) - nrow(df_belong)
+)
+```
+
+Missing counts overlap, so do not add them to obtain the number of excluded rows. Complete-case analysis is convenient here, but it can change the sample and introduce bias. A research project needs a missing-data strategy justified by its question and data collection process.
+
+## Binary outcomes
+
+A binary variable has two categories. We use 1 for levels 3 or 4 of the prepared outcome and 0 for levels 1 or 2. Write the conditional probability of 1 as $p_i = P(Y_i = 1 \mid X_i)$.
+
+### A linear probability model
+
+With a 0/1 outcome, the conditional mean is a probability. A linear probability model uses a straight line to approximate it:
+
+$$p_i = a + bX_i.$$
+
+```{r}
+model_lpm <- lm(belong_binary ~ escs, data = df_belong)
+summary(model_lpm)
+```
+
+The ESCS slope is `r round(coef(model_lpm)["escs"], 4)`. A one-unit higher ESCS is associated with a `r round(100 * coef(model_lpm)["escs"], 2)` percentage-point higher fitted probability in this sample. Multiplying by 100 converts a probability difference to percentage points.
+
+A straight line can produce values below 0 or above 1, especially when extrapolated. Also, a binary outcome's conditional variance is $p_i(1-p_i)$, so constant-variance standard errors from `summary(lm())` are generally unsuitable. Here the linear model provides a comparison of fitted shapes.
+
+### From probability to odds and log odds
+
+The **odds** of an event are $p/(1-p)$. If $p = 0.75$, the odds are 3: the event is three times as probable as its complement. The **log odds**, or **logit**, are $\log[p/(1-p)]$.
+
+A binary logistic model specifies
+
+$$Y_i \mid X_i \sim \operatorname{Bernoulli}(p_i), \qquad
+\log\left(\frac{p_i}{1-p_i}\right) = a + bX_i.$$
+
+The linear predictor describes conditional log odds. We estimate this model with a binomial likelihood rather than applying ordinary least squares to transformed 0/1 responses. Taking the logit of an observed 0 or 1 would be undefined.
+
+```{r}
+model_binary <- glm(
+  belong_binary ~ escs,
+  family = binomial(link = "logit"),
+  data = df_belong
+)
+summary(model_binary)
+exp(coef(model_binary))
+```
+
+The exponentiated ESCS slope is an **odds ratio**: `r round(exp(coef(model_binary)["escs"]), 3)`. A one-unit ESCS difference multiplies the fitted odds by this ratio, corresponding to a `r round(100 * (exp(coef(model_binary)["escs"]) - 1), 1)` percent difference in odds. An odds ratio above 1 indicates higher odds; one below 1 indicates lower odds.
+
+An odds ratio is not a probability ratio or a percentage-point difference. For example, doubling odds from 1 to 2 changes probability from 0.50 to about 0.67, not to 1.00.
+
+### Plot predictions on an ordered grid
+
+For a logistic model, `predict()` defaults to log odds. Request `type = "response"` to obtain probabilities, as described in the [R prediction documentation](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.glm.html).
+
+We will use ESCS values between the sample's 5th and 95th percentiles. This limits attention to a central part of its observed range. Create an ordered grid rather than attaching predictions to rows that may contain missing values or an arbitrary ordering.
+
+```{r}
+escs_limits <- quantile(df_belong$escs, c(0.05, 0.95))
+escs_grid <- tibble(
+  escs = seq(escs_limits[1], escs_limits[2], length.out = 100)
+)
+
+binary_lines <- escs_grid %>%
+  mutate(
+    Linear = predict(model_lpm, newdata = escs_grid),
+    Logistic = predict(model_binary, newdata = escs_grid, type = "response")
+  ) %>%
+  pivot_longer(c(Linear, Logistic), names_to = "model",
+               values_to = "probability")
+```
+
+```{r}
+#| label: fig-binary-fits
+#| fig-cap: "Linear and logistic fits for the prepared binary belonging outcome."
+#| fig-alt: "Two fitted probability curves against ESCS. The legend and line types distinguish the linear and logistic models; numerical comparisons follow in the next table."
+ggplot(binary_lines, aes(escs, probability, color = model, linetype = model)) +
+  geom_line(linewidth = 0.9) +
+  labs(x = "Family ESCS", y = "Fitted probability of levels 3 or 4",
+       color = "Model", linetype = "Model") +
+  theme_minimal()
+```
+
+The logistic curve always stays between 0 and 1. Its slope on the probability scale varies with ESCS, even though the slope on the log-odds scale is constant.
+
+### Adjust for other predictors
+
+```{r}
+model_binary_adjusted <- glm(
+  belong_binary ~ escs + age + female + immig,
+  family = binomial(),
+  data = df_belong
+)
+summary(model_binary_adjusted)
+exp(coef(model_binary_adjusted))
+```
+
+For each coefficient, name the comparison. The age ratio compares students one year apart at the same ESCS, gender code, and immigration category. The `female` ratio compares code 1 with code 0. Immigration ratios compare each named category with `Native`. These are adjusted associations, with no causal interpretation supplied by this cross-sectional model.
+
+Let's make the prediction profile explicit: age 16, `female = 0`, and `immig = "Native"`. These values define a particular comparison rather than the average student.
+
+```{r}
+binary_profiles <- tibble(
+  escs = c(-1, 0, 1),
+  age = 16,
+  female = 0,
+  immig = factor("Native", levels = levels(df_belong$immig))
+)
+binary_profiles$probability <- predict(
+  model_binary_adjusted, newdata = binary_profiles, type = "response"
+)
+binary_profiles
+
+binary_profiles %>%
+  arrange(escs) %>%
+  mutate(difference_percentage_points = 100 * (probability - lag(probability)))
+```
+
+The last column compares adjacent ESCS values. The probability differences need not be equal, even though each interval is one ESCS unit. Predictions outside the observed combinations of covariates require additional care, even when each separate value appears in the dataset.
+
+::: {.callout-tip title="Practice 1: Coding and interpretation"}
+Explain why a missing four-level response should remain missing in the binary outcome. Then calculate the odds and probability for odds ratios of 1.5 and 2 when the starting probability is 0.20. Why do these ratios not imply increases of 50 or 100 percentage points?
+:::
+
+## Ordered outcomes
+
+The four-level outcome retains an ordering that the binary version discards. An ordinal model respects this ordering without assuming that adjacent categories are equally far apart. We already created `belong_ordered` with an explicit order from Level-1 through Level-4.
+
+### A proportional-odds logistic model
+
+For each cutpoint $k = 1, 2, 3$, `MASS::polr()` uses the parameterization
+
+$$\log\left[\frac{P(Y_i \le k \mid X_i)}{P(Y_i > k \mid X_i)}\right]
+= \zeta_k - X_i\beta.$$
+
+The $\zeta_k$ terms are thresholds. A positive slope shifts probability toward higher categories. The same slope appears at each cutpoint, which is the **proportional-odds restriction**. See the [MASS documentation](https://www.stat.math.ethz.ch/R-manual/R-devel/library/MASS/html/polr.html) for the function's sign convention and arguments.
+
+```{r}
+model_ordinal <- MASS::polr(
+  belong_ordered ~ escs,
+  data = df_belong,
+  method = "logistic",
+  Hess = TRUE
+)
+summary(model_ordinal)
+exp(coef(model_ordinal))
+```
+
+`Hess = TRUE` stores information used to calculate standard errors. The exponentiated ESCS slope, `r round(exp(coef(model_ordinal)["escs"]), 3)`, compares the odds of being **above** a cutpoint with the odds of being **at or below** it for a one-unit higher ESCS. The model constrains this ratio to be equal for all three cutpoints:
+
+- Levels 2 through 4 versus level 1.
+- Levels 3 and 4 versus levels 1 and 2.
+- Level 4 versus levels 1 through 3.
+
+The thresholds are not slopes, so do not interpret their exponentials as predictor odds ratios. At ESCS zero in this simple model, each threshold gives the cumulative log odds at its cutpoint.
+
+`summary()` labels the coefficient-to-standard-error ratio as a "t value". For an approximate two-sided Wald p value, use a standard normal reference distribution:
+
+```{r}
+ordinal_table <- coef(summary(model_ordinal))
+ordinal_slopes <- ordinal_table[names(coef(model_ordinal)), , drop = FALSE]
+cbind(
+  ordinal_slopes,
+  approximate_p = 2 * pnorm(abs(ordinal_slopes[, "t value"]), lower.tail = FALSE)
+)
+```
+
+This calculation describes the ordinary fitted model's approximation. It does not repair the omitted survey design.
+
+### Check the restriction before interpreting an adjusted model
+
+The [brant package](https://cran.r-project.org/package=brant) provides a diagnostic for the parallel slopes implied by proportional odds:
+
+```{r}
+brant_simple <- brant::brant(model_ordinal)
+
+model_ordinal_adjusted <- MASS::polr(
+  belong_ordered ~ escs + age + female + immig,
+  data = df_belong,
+  method = "logistic",
+  Hess = TRUE
+)
+brant_adjusted <- brant::brant(model_ordinal_adjusted)
+```
+
+In the adjusted model, the overall diagnostic p value is `r format.pval(brant_adjusted["Omnibus", "probability"], digits = 3)`. At a 0.05 threshold, this is evidence against the joint restriction. Inspect the variable-specific rows too. A predictor's nonsignificant slope would not justify overlooking evidence that its slope differs across cutpoints.
+
+For research, investigate the measurement, sparse categories, and model specification. A partial proportional-odds model or a multinomial specification may be worth considering. Choosing an alternative requires substantive reasoning and further diagnostics. We retain the simple model below to demonstrate category predictions. A large diagnostic p value would mean insufficient evidence against the restriction, not proof that it holds.
+
+### Predict each category
+
+```{r}
+ordinal_probabilities <- predict(
+  model_ordinal, newdata = escs_grid, type = "probs"
+)
+stopifnot(max(abs(rowSums(ordinal_probabilities) - 1)) < 1e-8)
+
+ordinal_plot <- bind_cols(escs_grid, as_tibble(ordinal_probabilities)) %>%
+  pivot_longer(starts_with("Level-"), names_to = "level",
+               values_to = "probability")
+```
+
+```{r}
+#| label: fig-ordinal-probabilities
+#| fig-cap: "Category probabilities from the simple proportional-odds model."
+#| fig-alt: "Four labeled panels show the fitted probability of each prepared belonging level over the central ESCS range. The endpoint table below provides numerical values for each panel."
+ggplot(ordinal_plot, aes(escs, probability)) +
+  geom_line(linewidth = 0.9, color = "#236a71") +
+  facet_wrap(~ level, ncol = 2) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = "Family ESCS", y = "Predicted category probability") +
+  theme_minimal()
+
+ordinal_plot %>%
+  filter(escs %in% range(escs)) %>%
+  pivot_wider(names_from = level, values_from = probability)
+```
+
+A positive slope shifts cumulative probability toward higher categories. It does not require every middle category's probability to increase or decrease throughout the predictor range. Use the plot and numerical predictions to describe individual categories.
+
+::: {.callout-tip title="Practice 2: Assess a specification"}
+Read the adjusted model's overall and variable-specific Brant results. Explain what each asks. Create predictions by age for two explicitly specified immigration profiles. Label the predictions as conditional on a model whose proportional-odds restriction is questionable.
+:::
+
+## Nominal outcomes
+
+Some education outcomes have categories with no inherent ranking, such as fields of study. Immigration categories also have no inherent high-to-low order. We use the prepared immigration variable to demonstrate a **multinomial logistic model**. The exercise describes associations between categories and ESCS; it does not explain a causal process that determines immigration status.
+
+Use a separate analysis sample for this question. A missing belonging response need not exclude a student from a model that does not use belonging.
+
+```{r}
+df_nominal <- df_pisa %>%
+  drop_na(immig, escs, age, female)
+
+df_nominal %>% count(immig, .drop = FALSE)
+nrow(df_nominal)
+```
+
+### Fit jointly estimated category comparisons
+
+With `Native` as the reference, the model has one equation for each other category $j$:
+
+$$\log\left[\frac{P(Y_i = j \mid X_i)}{P(Y_i = \text{Native} \mid X_i)}\right]
+= a_j + b_jX_i.$$
+
+These equations are estimated jointly. Fitting separate binary models to pairs of categories is a different procedure. The [nnet documentation](https://stat.ethz.ch/R-manual/R-devel/library/nnet/html/multinom.html) specifies that the first factor level is the reference.
+
+```{r}
+model_nominal <- nnet::multinom(
+  immig ~ escs, data = df_nominal, trace = FALSE
+)
+stopifnot(model_nominal$convergence == 0)
+summary(model_nominal)
+exp(coef(model_nominal))
+```
+
+Each row compares a named category with `Native`. Exponentiating an ESCS slope gives the multiplier for $P(Y=j)/P(Y=\text{Native})$ per one-unit higher ESCS. This is often called a **relative risk ratio**. State the numerator and reference category so that the comparison is clear. It is not the change in $P(Y=j)$ alone.
+
+Approximate Wald p values use the coefficient-to-standard-error ratios:
+
+```{r}
+nominal_summary <- summary(model_nominal)
+nominal_z <- nominal_summary$coefficients / nominal_summary$standard.errors
+2 * pnorm(abs(nominal_z), lower.tail = FALSE)
+```
+
+### Plot all categories on the same grid
+
+```{r}
+nominal_probabilities <- predict(
+  model_nominal, newdata = escs_grid, type = "probs"
+)
+stopifnot(max(abs(rowSums(nominal_probabilities) - 1)) < 1e-8)
+
+nominal_plot <- bind_cols(escs_grid, as_tibble(nominal_probabilities)) %>%
+  pivot_longer(all_of(levels(df_nominal$immig)), names_to = "category",
+               values_to = "probability")
+```
+
+```{r}
+#| label: fig-nominal-probabilities
+#| fig-cap: "Fitted immigration-category probabilities by ESCS in the teaching sample."
+#| fig-alt: "Three labeled panels show fitted probabilities for Native, Second-Generation, and First-Generation categories. The endpoint table gives numerical comparisons; the categories have no implied ranking."
+ggplot(nominal_plot, aes(escs, probability)) +
+  geom_line(linewidth = 0.9, color = "#236a71") +
+  facet_wrap(~ category, ncol = 1) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = "Family ESCS", y = "Predicted category probability") +
+  theme_minimal()
+
+nominal_plot %>%
+  filter(escs %in% range(escs)) %>%
+  pivot_wider(names_from = category, values_from = probability)
+```
+
+At each ESCS value, the three probabilities sum to 1. A change in one category's fitted probability must therefore be accompanied by changes in the others.
+
+### Change the reference and check what changes
+
+Changing the reference changes the coefficient comparisons. With the same observations and model specification, the fitted category probabilities should remain the same up to numerical estimation tolerance.
+
+```{r}
+df_nominal_first <- df_nominal %>%
+  mutate(immig = relevel(immig, ref = "First-Generation"))
+
+model_nominal_first <- nnet::multinom(
+  immig ~ escs, data = df_nominal_first, trace = FALSE
+)
+stopifnot(model_nominal_first$convergence == 0)
+exp(coef(model_nominal_first))
+
+probabilities_first <- predict(
+  model_nominal_first, newdata = escs_grid, type = "probs"
+)
+probabilities_first <- probabilities_first[, colnames(nominal_probabilities)]
+max(abs(nominal_probabilities - probabilities_first))
+stopifnot(max(abs(nominal_probabilities - probabilities_first)) < 1e-4)
+```
+
+Align probability columns by category name before comparing them. Column positions can change when the reference changes.
+
+::: {.callout-tip title="Practice 3: Extend and compare"}
+Add age and `female` to the multinomial model. Interpret one exponentiated ESCS coefficient, naming both categories. Refit with `Second-Generation` as the reference and check that category probabilities remain the same for identical prediction profiles. Center age at 16 if fitting is unstable, and check convergence.
+:::
+
+## Selected solutions
+
+::: {.callout-note collapse="true" title="Practice 1: Convert odds back to probabilities"}
+A starting probability of 0.20 gives odds of $0.20/0.80 = 0.25$. Multiply the starting odds by each ratio, then use $p = \text{odds}/(1+\text{odds})$:
+
+```{r}
+tibble(ratio = c(1.5, 2)) %>%
+  mutate(
+    starting_odds = 0.20 / 0.80,
+    new_odds = starting_odds * ratio,
+    new_probability = new_odds / (1 + new_odds),
+    difference_percentage_points = 100 * (new_probability - 0.20)
+  )
+```
+
+Missingness means the response is unknown. Assigning 0 instead would count nonresponse as a substantive answer and alter both the sample and the outcome distribution.
+:::
+
+::: {.callout-note collapse="true" title="Practice 3: An adjusted multinomial model"}
+Centering age changes its zero point and the intercepts, while retaining a one-year unit. Explicit profiles make the held values visible.
+
+```{r}
+df_nominal_adjusted <- df_nominal %>%
+  mutate(age_centered = age - 16)
+
+model_nominal_adjusted <- nnet::multinom(
+  immig ~ escs + age_centered + female,
+  data = df_nominal_adjusted, trace = FALSE, maxit = 500
+)
+stopifnot(model_nominal_adjusted$convergence == 0)
+exp(coef(model_nominal_adjusted))
+
+nominal_profiles <- escs_grid %>%
+  mutate(age_centered = 0, female = 0)
+head(predict(model_nominal_adjusted, newdata = nominal_profiles, type = "probs"))
+```
+
+These predictions describe the age-16, `female = 0` profile. They are not averages over the sample's age and gender distribution. Use the reference-changing procedure above with this adjusted specification for the second part of the exercise.
+:::
+
+## A project task
+
+Choose an education outcome with two or more categories. Describe its source, category labels, missing-value codes, and any recoding. State whether the categories are ordered and justify your model choice. Report the analysis sample, one coefficient comparison, and predicted probabilities for two explicit profiles. Include a diagnostic or specification concern and explain what additional survey-design information would be needed for population inference.
+
+## Functions to keep handy
+
+| Task | R code |
+|---|---|
+| Binary logistic model | `glm(y ~ x, family = binomial(), data = df)` |
+| Binary probability predictions | `predict(model, newdata = profiles, type = "response")` |
+| Ordinal logistic model | `MASS::polr(y_ordered ~ x, data = df, Hess = TRUE)` |
+| Proportional-odds diagnostic | `brant::brant(model)` |
+| Multinomial model | `nnet::multinom(y_factor ~ x, data = df, trace = FALSE)` |
+| Ordinal or multinomial probabilities | `predict(model, newdata = profiles, type = "probs")` |
+| Exponentiated slopes | `exp(coef(model))` |
+| Set an unordered factor reference | `relevel(y_factor, ref = "category")` |

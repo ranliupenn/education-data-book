@@ -1,0 +1,72 @@
+project:
+  type: book
+  output-dir: _book
+  execute-dir: project
+  resources:
+    - data/manifest.json
+    - data/README.md
+    - data/wdi/**
+    - scripts/install-packages.R
+    - scripts/prepare-data.R
+    - scripts/helpers.R
+    - docs/software-versions.csv
+book:
+  title: "Education Data Analysis with R"
+  subtitle: "A Practical Guide to Working with Secondary Data"
+  author: "Ran Liu"
+  site-url: https://ranliupenn.github.io/education-data-book/
+  repo-url: https://github.com/ranliupenn/education-data-book
+  reader-mode: true
+  search: true
+  page-navigation: true
+  chapters:
+    - index.qmd
+    - part: "Working with secondary data"
+      chapters:
+        - chapters/00-getting-started.qmd
+        - chapters/01-import-data.qmd
+        - chapters/02-subset-data.qmd
+        - chapters/03-transform-data.qmd
+        - chapters/04-inspect-data.qmd
+    - part: "Exploring and comparing"
+      chapters:
+        - chapters/05-visualize-data.qmd
+        - chapters/06-tests-and-tables.qmd
+    - part: "Building and interpreting models"
+      chapters:
+        - chapters/07-linear-regression.qmd
+        - chapters/08-interactions.qmd
+        - chapters/09-fixed-effects.qmd
+        - chapters/10-categorical-outcomes.qmd
+        - chapters/11-nonlinear-transformations.qmd
+        - chapters/12-model-visualization.qmd
+    - part: "Completing a project"
+      chapters:
+        - chapters/13-research-report.qmd
+        - chapters/14-accessing-data.qmd
+  appendices:
+    - appendices/data-guide.qmd
+    - appendices/pisa-analysis.qmd
+    - references.qmd
+format:
+  html:
+    theme: cosmo
+    css: assets/book.css
+    toc: true
+    toc-depth: 3
+    code-copy: true
+    code-overflow: wrap
+    code-link: false
+    link-external-newwindow: true
+    fig-format: png
+    fig-dpi: 144
+    number-sections: true
+    title-block-banner: false
+execute:
+  freeze: auto
+  error: false
+  message: false
+  warning: false
+  fig-width: 7
+  fig-height: 4.8
+lang: en

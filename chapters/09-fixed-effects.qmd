@@ -1,0 +1,128 @@
+# Fixed Effects and Panel Data {#sec-fixed-effects}
+
+A pooled association can combine comparisons within groups and comparisons between groups. Fixed effects let us focus on variation within a defined group. They do not automatically solve confounding or turn an observational association into a causal effect.
+
+## Learning objectives
+
+- Distinguish pooled, within-group, and within-unit comparisons.
+- Check a panel key and inspect missing years.
+- Specify a variance estimator and explain the limitations of a fixed-effects interpretation.
+
+## Set up
+
+```{r}
+library(dplyr)
+library(readr)
+library(ggplot2)
+library(broom)
+library(fixest)
+
+students <- read_csv("data/pisa/pisa-models.csv", show_col_types = FALSE) %>%
+  mutate(cnt = factor(cnt)) %>%
+  filter(!is.na(escs), !is.na(science_example))
+```
+
+This three-country extract uses the first science plausible value to demonstrate model syntax. Its ordinary regression results do not account for the PISA survey design or assessment uncertainty. See the [PISA guide](../appendices/pisa-analysis.qmd) before conducting substantive research.
+
+## Group indicators and within-country comparisons
+
+Compare a pooled model with a model that gives each country its own intercept:
+
+```{r}
+pooled <- lm(science_example ~ escs, data = students)
+country_indicators <- lm(science_example ~ escs + cnt, data = students)
+
+bind_rows(
+  tidy(pooled, conf.int = TRUE) %>% mutate(model = "Pooled"),
+  tidy(country_indicators, conf.int = TRUE) %>% mutate(model = "Country indicators")
+) %>%
+  filter(term == "escs") %>%
+  select(model, estimate, std.error, conf.low, conf.high)
+```
+
+The first slope mixes within-country and between-country variation. The second compares students within countries, under an assumption of a common ESCS slope. It accounts for additive country characteristics shared by those students. Student and school differences within countries can still confound the relationship.
+
+`fixest::feols()` estimates the same fixed-effects coefficient efficiently:
+
+```{r}
+country_fe <- feols(science_example ~ escs | cnt, data = students,
+                    vcov = "iid")
+
+stopifnot(isTRUE(all.equal(
+  unname(coef(country_indicators)["escs"]),
+  unname(coef(country_fe)["escs"]), tolerance = 1e-8
+)))
+
+summary(country_fe)
+```
+
+Here `vcov = "iid"` is explicit so the comparison demonstrates coefficient equivalence under the same ordinary-model inference convention. These are not survey-correct PISA standard errors. Having country fixed effects does not remove school-level dependence; having only three countries also prevents a convincing many-country cluster approximation.
+
+::: {.callout-tip title="Practice"}
+Fit a country-indicator model for science self-efficacy, `scieeff`, using ESCS. Compare it with a pooled model on the same complete-case sample. Explain what variation identifies each coefficient.
+:::
+
+## Panel data
+
+Panel data observe the same units across time. We use the fixed World Bank snapshot supplied with the course: country-year observations from 2000 through 2018, with GDP per capita and a primary-enrollment gender parity index.
+
+```{r}
+panel <- read_csv("data/wdi/country-panel-2000-2018.csv", show_col_types = FALSE) %>%
+  select(country, year, Primary_GPI, GDP_pc) %>%
+  filter(!is.na(country), !is.na(year), !is.na(Primary_GPI), !is.na(GDP_pc)) %>%
+  mutate(gdp_thousands = GDP_pc / 1000)
+
+stopifnot(!anyDuplicated(panel[c("country", "year")]))
+
+panel %>%
+  summarise(countries = n_distinct(country), first_year = min(year),
+            last_year = max(year), observations = n())
+```
+
+This available-case panel may be unbalanced: some countries have fewer observed years than others. That affects which comparisons are possible and should be documented.
+
+```{r}
+panel %>% count(country, name = "years_observed") %>%
+  count(years_observed, name = "countries")
+```
+
+GDP is rescaled to thousands so the slope has a readable unit. The downloaded snapshot does not record its original download date. Do not replace it silently with a new API pull: provider revisions can change results.
+
+## One-way and two-way fixed effects
+
+```{r}
+model_pooled <- feols(Primary_GPI ~ gdp_thousands, data = panel,
+                      vcov = ~country)
+model_country <- feols(Primary_GPI ~ gdp_thousands | country, data = panel,
+                       vcov = ~country)
+model_year <- feols(Primary_GPI ~ gdp_thousands | year, data = panel,
+                    vcov = ~country)
+model_both <- feols(Primary_GPI ~ gdp_thousands | country + year, data = panel,
+                    vcov = ~country)
+
+etable(model_pooled, model_country, model_year, model_both,
+       headers = c("Pooled", "Country FE", "Year FE", "Country and year FE"))
+```
+
+Country fixed effects absorb additive country characteristics that stay constant during the observation period. Year fixed effects absorb additive year shocks common to the countries. With both, the slope uses within-country changes after accounting for common year differences. Country and time are not literally held motionless; their average additive components are removed from the comparison.
+
+The standard errors are explicitly clustered by country in all four panel models, allowing residual dependence across years within a country. The appropriate variance estimator depends on the design and dependence structure. Neither a package default nor the presence of fixed effects decides that question for you.
+
+## Interpret a result in its units
+
+```{r}
+coef(model_both)["gdp_thousands"]
+confint(model_both, "gdp_thousands")
+```
+
+The coefficient describes an adjusted association between a 1,000-unit difference in GDP per capita, in the source indicator's monetary units, and a difference in the parity index. It is not a percentage-point change in girls' enrollment. A parity index of one indicates parity in the source's female-to-male measure; movement above one should not automatically be interpreted as uniformly better educational access.
+
+Before making substantive claims, verify indicator definitions, units, coverage, and comparability in the source documentation. This demonstration does not establish that an increase in national income causes an enrollment change.
+
+## Fixed effects and policy evaluation
+
+A difference-in-differences design can use unit and time fixed effects, but it requires a defined treatment, a suitable comparison, and assumptions about untreated outcome trends. Running a two-way fixed-effects regression alone is not a policy evaluation. Staggered adoption and heterogeneous treatment effects require additional methodological choices beyond this introductory chapter.
+
+## A project task
+
+Use a second predictor or outcome from a documented panel source. Define the unit and time key, inspect missing years, fit models on the same sample, justify your clustering choice, and explain the variation behind the fixed-effects estimate. List the time-varying confounders that the fixed effects do not address.

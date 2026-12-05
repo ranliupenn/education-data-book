@@ -1,0 +1,652 @@
+# Inspecting Variables and Missing Values {#sec-inspect-data}
+
+Recognize variable classes, summarize distributions, and inspect missing values.
+
+## Learning objectives
+
+- Distinguish storage classes, factor labels, and substantive measurement levels.
+- Choose descriptive summaries and state the treatment of missing values.
+- Recode documented special values and verify changes against source variables.
+
+## Quick Recap on Important Functions
+
+* **filter()**: to choose observations (rows) according to certain conditions;
+* **select()**: to choose variables (columns);
+* **arrange()**: to order observations according to the value of certain variables;
+* **rename()**: to rename variables;
+* **mutate()**: to create new variables; could be used along with **rowwise()** and **c_across()**;
+* **bind_rows()**: to append data frames vertically - same variables, more observations. 
+* **left_join()**, **right_join()**, and other join functions: to merge data frames horizontally - same observations, more variables. 
+
+## Library Packages
+
+Load the packages used in this chapter below. Install missing packages once using `scripts/install-packages.R`; package installation is kept separate from book rendering.
+
+```{r}
+library(tidyverse)
+library(kableExtra)
+library(moments)
+library(psych)
+```
+
+## Variable Types in R
+
+We have discussed the differences of four measurement levels, or types of variables. Most importantly, we often need to distinguish between **categorical** versus **numerical** variables in order to inspect data and find the most appropriate models.
+
+In this chapter, we are going to get deeper into different types (classes) of variables in R and the proper ways to handle them.
+
+We'll continue to use the PISA student data. For the purpose of this chapter, I'm specifying several different data types using col_types when importing this dataset. If you know clearly which data type each variable should be, you should do the same when using your own data. Or you can let R guess and change the variable type later whenever necessary. 
+
+```{r}
+df_pisa <- read_csv("data/pisa/pisa-types.csv", 
+                    col_types = cols(
+                      cnt = col_character(),
+                      gender = col_factor(), 
+                      immig = col_factor(),
+                      age = col_character(),
+                      cntschid=col_factor(),
+                      cntstuid=col_factor()))
+
+```
+
+There are many different data types in R. We can use either **glimpse()** or **str()** to have a quick look at all variable types in a data frame. 
+
+For example, using **glimpse()**, you'll see three-letter indicators of data types after each variable name in <>: 
+
+```{r}
+#| results: hide
+glimpse(df_pisa)
+```
+
+For **numerical** variables, we have two main types: 
+
+- **int**: integer variable - numerical variables that only take integer values. 
+- **dbl**: double variable - numerical variables with double precision floating point numbers.
+
+It usually doesn't matter whether a numerical variable is integer or double. R rarely makes mistakes when identifying those and they are handled similarly in models. 
+
+For **categorical variables**, you may see the following types:
+
+* **chr**: character variable - variables that take characters (texts) as their values. This is often used in nominal variables (e.g. student names, school names, county names, ) or textual data (e.g. tweets, interview records, open-ended questions).  
+
+* **fct**: factor variable - categorical variables that can be either unordered or ordered. Factor variables contain more information than character variables. We can think of factors as "integers with character labels". Factors have quite complex behaviors in R and we will discuss them in detail later in this chapter. 
+
+You may also notice another type:
+
+* **lgl**: logical variable, with values `TRUE`, `FALSE`, or missing `NA`. In arithmetic, R usually treats `TRUE` as 1 and `FALSE` as 0; a missing value remains missing.
+
+You can also use **class()** to look at the type of a single variable:
+
+```{r}
+# the dollar sign is a way to select a single variable from a dataframe:
+class(df_pisa$cnt)
+class(df_pisa$female)
+class(df_pisa$immig)
+```
+
+### Converting Variable Types
+
+R will automatically guess and assign variable types when reading in data if you do not explicitly tell it what to do. It usually works well, but programs can make mistakes just like human beings do. If you need to change variable types in a dataframe, it can be easily done using a series of "as" functions, including as.numeric(), as.integer(), as.double(), as.character(), as.factor(), as.logical(), and so on. 
+
+`as.numeric()` produces a double vector. Use `as.integer()` when integers are specifically needed; it truncates fractional values. Converting a factor directly with `as.numeric()` returns its internal level codes, not the numbers printed in its labels. Inspect the class and labels before conversion.
+
+One common case is when we have a numerical variable mistakenly read in as another type, such as character. In df_pisa, I intentionally made a mistake by reading in the age variable as character. You will not be able to do calculations with a character variable because, of course, R thinks it does not contain numbers! 
+
+For example, `mean()` on this character column returns `NA` and a warning that the argument is not numeric or logical:
+
+```{r}
+#| warning: true
+# Again, the dollar sign, $, can be used to quickly choose a variable from a dataset. 
+mean(df_pisa$age)
+```
+
+This is because the class of the variable "age" is not numeric!
+
+```{r}
+class(df_pisa$age)
+```
+
+
+We can use **as.numeric()** to set it right:
+
+```{r}
+# Approach 1: using the dollar sign to point to a variable
+df_pisa$age<- as.numeric(df_pisa$age)
+
+# Approach 2: use mutate ()
+df_pisa <- df_pisa %>% mutate(age=as.numeric(age))
+
+# These two approaches are exactly the same. If you only need to change the data type for one variable, you can use the dollar sign approach. However, when we need to change the data types of multiple variables, the second approach can be more efficient.
+```
+
+Now we can calculate the average student age:
+
+```{r}
+mean(df_pisa$age)
+
+```
+
+#### Exercise 1
+
+Check the variable type/class of cntschid and cntstuid:
+
+```{r}
+#| eval: false
+
+```
+
+Convert them into character variables using as.character():
+
+```{r}
+#| eval: false
+
+```
+
+## Inspecting Numerical Variables
+
+### Descriptive Statistics
+
+It's relatively straightforward to inspect numerical variables in R.If you have zero background in statistics, here is a summary of some most important descriptive statistics for numerical variables and the corresponding R functions. Please note that for most of them, you will need to specify **na.rm=TRUE** when there are missing values.
+
+- **mean()**: average of all observations. 
+- **median()**: rank all values of the variable and the median is the value right in the middle. It is often used in highly skewed variables. For example, if we are looking at the income of a group of people, and Bill Gates is one of them, we probably want to look at median instead of mean because the income of Gates alone will make the mean too high to be meaningful.
+- **min()**: the lowest value;
+- **max()**: the highest value;
+- **range()**: the minimum and maximum as a two-element vector; use their difference for the numerical span;
+- **var()**: the variance, which describes the variability of the variable.
+- **sd()**: the standard deviation, which is the square root of the variance.
+- **quantile()**: showing specified percentiles. By default, it will show you percentiles at 0%, 25%, 50%, 75%, and 100%.
+
+The following are less commonly used, but sometimes important in understanding data and determining the correct models: 
+
+- **skewness()**: a measure of symmetry for a distribution, or how "skewed" it is. Negative moment skewness indicates a longer or more influential left tail; positive skewness indicates a longer or more influential right tail. The mean-median ordering often reflects that asymmetry, but is not guaranteed by the sign alone.
+
+- **kurtosis()**: a standardized fourth moment describing tail extremity. It should not be interpreted simply as peak height. `moments::kurtosis()` uses 3 for a normal distribution; some other functions report excess kurtosis, whose normal reference is 0. State the convention.
+
+- **IQR()**: the Inter-Quantile Range, also called the mid-spread, equaling to the difference between the 75% and 25% percentiles (IQR=Q3-Q1). In other words, it shows you the range of the middle 50% of the data. It is often used to build boxplots. 
+
+In practice, we often use **summary()** to get the mean, minimum, first quartile, median, third quartile, and maximum for selected variables or the full dataset:
+```{r}
+summary(df_pisa$age)
+```
+
+We can also look at multiple numerical variables at the same time using **select_if()**:
+
+```{r}
+df_pisa %>%
+  select_if(is.numeric) %>% # I'm only selecting numeric variables here
+  summary()
+```
+
+Or use **describe()** from the "psych" package for more summary statistics:
+```{r}
+df_pisa %>% select(age, escs) %>% describe()
+```
+
+To look at all numeric variables at the same time, and this time also adding IQR:
+```{r}
+df_pisa %>%
+  select_if(is.numeric) %>% 
+  describe(IQR=T) # by default it will not calculate IQR unless you set IQR=True
+
+```
+
+#### Exercise 2
+
+Use summary() and describe() to show the descriptive statistics of the three science-attitude variables: joyscie, instscie, scieeff
+
+```{r}
+#| eval: false
+
+```
+
+### Summarizing Numerical Variable by Groups
+
+Summarizing descriptive statistics in groups is often very helpful for us to get familiar with the data and to develop early research questions. 
+
+Here we use two functions, **group_by()** and **summarize()**, to get group descriptive statistics with a numerical variable, instscie (the instrumental motivation to learn science) by country:
+
+```{r}
+df_pisa %>% 
+  group_by(cnt) %>% # Literally: group the dataset by country
+  summarize(Number_case=n(), # Calculate total sample size N
+            mean_pisa=mean(instscie, na.rm=T), 
+            variance_pisa=var(instscie, na.rm=T),
+            IQR=IQR(instscie, na.rm=T),
+            skew=skewness(instscie, na.rm=T))
+
+```
+
+#### Exercise 3
+
+Group df_pisa by student gender, and look at the total N, mean, variance, and IQR for the variable scieeff (self efficacy in science). What do you notice?
+
+```{r}
+#| eval: false
+
+```
+
+## Inspecting Categorical Variables
+
+When it comes to categorical variables in R, we will mainly focus on **factor variables** because they are more common. For unrestrained textual (character) data, there are more sophisticated Natural Language Processing (NLP) approaches such as topic modeling and sentiment analysis, but that will be beyond the scope of this course.
+
+### Check Factor Levels
+
+Factors are used for categorical variables with a limited set of categories, or "levels". For any factor variable, we can check what categories/levels are included using **levels()**:
+
+```{r}
+levels(df_pisa$immig)
+```
+
+You can also check how many levels are there using **nlevels()**:
+
+```{r}
+nlevels(df_pisa$gender)
+```
+
+Note that you will not be able to use **levels()** on "cnt" because it is now a character variable. But you can convert it into a factor variable and then use levels():
+
+```{r}
+# character variables do not have levels, so this will not work:
+levels(df_pisa$cnt)
+```
+
+```{r}
+# But you can convert them into factors and the character values will become levels:
+df_pisa$cnt %>% as.factor() %>% levels()
+```
+
+If you don't want to coerce a character variable into a factor variable, there's another way. You can select the variable you are interested in, and use **distinct()** to show all distinct rows: 
+
+```{r}
+df_pisa %>% select(cnt) %>% distinct()
+```
+
+#### Exercise 4
+
+How many levels are there in the variable "immig", and what are they?
+```{r}
+#| eval: false
+
+```
+
+
+### Check Counts by Categories
+
+There are many different ways to quickly see how many cases are there in each factor levels. We can can use **summary()** to generate a **frequency table** for a categorical variable:
+
+```{r}
+summary(df_pisa$gender)
+```
+So we have 9026 female students and 9215 male students in our data. You can use a pipe to do the same: 
+
+```{r}
+df_pisa %>% select(gender) %>% summary()
+```
+
+Another function to generate frequency tables is called **table()**. You will need to explicitly ask it to show you missing data, or missing values will be excluded:
+
+```{r}
+# Compare the results:
+table(df_pisa$immig)
+```
+
+```{r}
+table(df_pisa$immig, exclude=NULL)
+```
+
+In tidyverse, you can also use **count()**:
+
+```{r}
+df_pisa %>% count(immig)
+
+```
+
+That is actually a wrapper on **group_by()** and **summarize()**, and it is equivalent to the following: 
+
+```{r}
+df_pisa %>% group_by(immig) %>% summarize(how_many=n())
+```
+
+One good thing about **count()** is that it let you easily order categories based on frequency. You simply add sort=TRUE: 
+
+```{r}
+df_pisa %>% count(immig, sort=TRUE)
+```
+
+Both **table()** and **count()** work for character variables too.
+
+#### Exercise 5
+
+How many students are included in df_pisa in each country?
+
+```{r}
+#| eval: false
+
+```
+
+### Optional: Reorder Factor Levels
+
+Factor levels can be ordered or unordered. You can check whether a particular factor variable is ordered or not using **is.ordered()**:
+
+```{r}
+is.ordered(df_pisa$immig)
+```
+
+A display order does not make immigration categories ordinal. Use `factor(..., levels = ...)` to arrange an unordered factor. Reserve `ordered()` for categories with a justified substantive ordering, such as increasing agreement levels:
+
+```{r}
+df_pisa$immig <- factor(df_pisa$immig,
+                        levels = c("First-Generation", 
+                                   "Second-Generation", 
+                                   "Native"))
+
+# You can surely use mutate() to do the same thing. 
+```
+
+Now when you generate frequency tables again, the categories will be presented in the specified order:
+
+```{r}
+table(df_pisa$immig, exclude=NULL)
+```
+
+### Cross-Tabulate Multiple Categorical Variables
+
+We often want to check the joint distribution of two or more categorical variables. For example, how many female immigrant students do we have in the dataset? What is the proportion of native students among male students in Japan? 
+
+There are several ways to do this. Using tidyverse, you can simply put two variables in **count()**:
+
+```{r}
+df_pisa %>% count(gender, immig)
+``` 
+
+We can also use **table()**:
+
+```{r}
+table(df_pisa$gender, df_pisa$immig, exclude=NULL)
+```
+
+You may have noticed that the two resulting table shapes are different. While **count()** gives you a long-form table, **table()** gives you a wide-form table. It is clear that **count()** can handle as many categorical variables as you like and you will get a single long-form table: 
+
+```{r}
+df_pisa %>% count(gender, immig, cnt)
+```
+
+However, when you feed more than two variable to **table()**, you will get several separate tables, each handling two variables only:
+
+```{r}
+table(df_pisa$immig, df_pisa$cnt, df_pisa$gender, exclude=NULL)
+
+```
+
+You can choose which way you like depending on your needs.
+
+Most of time, we actually need the proportions, not the counts. You can use **table()** and then feed the result into **prop.table()**. Note that when calculating proportions, you should be cautious whether you would like to include missing data or not: 
+
+```{r}
+table(df_pisa$gender, df_pisa$immig, exclude=NULL) %>% prop.table()
+```
+
+This will give you the cell proportion, which adds up to 100%. We often need the row proportion or column proportion, and you can specify by adding an additional parameter to prop.table():
+
+```{r}
+# This gives you the row proportion, i.e. row adds up to 100%. Here this is the proportion of each immigration status group within the female and male groups.
+table(df_pisa$gender, df_pisa$immig, exclude=NULL) %>% prop.table(1)
+```
+
+```{r}
+# This gives you the column proportion, i.e. column adds up to 100%. Here this is the proportion of female and male students within each immigration status group.
+table(df_pisa$gender, df_pisa$immig, exclude=NULL) %>% prop.table(2)
+```
+
+You can also get the same result using the tidyverse approach, i.e. using **group_by()**, **summarize**, **mutate()**, and **pivot_wider()**:
+
+```{r}
+df_pisa %>% 
+  group_by(gender, immig) %>%
+  summarize(N=n()) %>%
+  mutate(prop=N/sum(N)) %>%
+  select(-N) %>%
+  pivot_wider(names_from=immig, values_from=prop)
+
+```
+
+#### Exercise 6
+
+What is the percentage of native students in each country?
+
+```{r}
+#| eval: false
+
+```
+
+## Inspecting Missing Data
+
+### Identifying Missing Values
+
+There are no perfect datasets. Most datasets include missing values, and it is important to identify, handle, and report them properly. 
+
+The standard ways to represent missing value in R include "NA" (Not Available) and "NaN" (Not a Number). We can use **is.na()** to identify both NA and NaN as missing and return a full-sized table indicating whether each cell is missing or not. 
+
+```{r}
+#| results: hide
+df_pisa %>% is.na() %>% head()
+```
+
+For large datasets, this isn't that helpful. It is more useful to quickly check the total number of missing values in each variable. We can use **colSums()** to sum up the **is.na()** results over each column: 
+
+```{r}
+colSums(is.na(df_pisa))
+```
+
+Read the nonzero entries to identify columns with missing values. A special numeric code such as 999 will not be counted as missing until it is recoded.
+
+We can do the same with pipes:
+```{r}
+ df_pisa %>% is.na() %>% colSums()
+```
+
+### Recoding Missing Values
+
+However, there is a catch: some datasets code missing values in a non-standard way, for example, "99" or "999" are some common coding for missing values in survey data. This can be dangerous because R may identify those as real numeric values and include them in caculations! Be sure to check the distribution/levels of each variable you use and pay attention to missing data coding. 
+
+For example, let's look at the variable of escs - family social, cultural, and economic status:
+
+```{r}
+summary(df_pisa$escs)
+```
+
+The maximum of 999 is a warning to check the codebook and preparation notes. In this deliberately modified teaching file, 999 was used to represent missing ESCS; it is not an official PISA missing-value rule. A standardized index is not mathematically bounded, and its mean and variance in a selected sample need not be zero and one. The reason to recode 999 here is the documented teaching modification.
+Now we need to recode 999 in escs to NA. We can use **mutate()** combined with **na_if()**, both from the dplyr package and the tidyverse collection:
+
+```{r}
+df_pisa <- df_pisa %>%
+  mutate(escs=na_if(escs, 999))
+
+summary(df_pisa$escs)
+```
+
+Sometimes we want to do the opposite - recode NAs into something else. For example, some dataset may leave zeros as blank, and later the blanks may be mistakenly identified as NAs. In this case, you will need to recode NAs in to 0. This is happening here in the variable "female":
+
+```{r}
+summary(df_pisa$female)
+```
+
+This teaching extract deliberately replaced some `FALSE` values with missingness. Check the companion gender variable before recovering them. The code below fills a missing indicator only when gender is explicitly `Male`. A missing gender response remains unresolved; missingness alone never means `FALSE`.
+
+```{r}
+with(df_pisa, table(gender, female, useNA = "ifany"))
+df_pisa <- df_pisa %>%
+  mutate(female = if_else(is.na(female) & !is.na(gender) & gender == "Male",
+                          FALSE, female))
+```
+
+Check the variable again:
+
+```{r}
+summary(df_pisa$female)
+```
+
+#### Exercise 7
+
+First, I'll recode immig into a character variable:
+
+```{r}
+df_pisa$immig <- as.character(df_pisa$immig)
+```
+
+Now it's your turn! Recode NAs in immig into a new category called "Unknown" using replace_na():
+
+```{r}
+#| eval: false
+
+```
+
+Create a frequency table for immig to check your new category:
+
+```{r}
+#| eval: false
+
+```
+
+Now code "Unknown" back to NA using na_if(), and check the frequency table again (remember to add exclude=NULL so you can see the NA category):
+
+```{r}
+#| eval: false
+
+```
+
+### Dropping Missing Values
+
+To drop observations with missing values in a particular variable, we can use **filter()** to specify a condition. Note that in R, "!" is used to indicate "not". In the following codes, while "is.na(escs)" means "observations with escs equal to NA",  "!is.na(escs)" means "observations with escs not equal to NA". 
+
+```{r}
+df_escs_no_na <- df_pisa %>% 
+  filter(!is.na(escs)) 
+# Only keep observations if their escs does not equal to NA
+```
+
+The following demonstrates deletion syntax, rather than recommending a missing-data strategy. Deleting rows based on every variable can unnecessarily discard cases. Define the variables needed for your analysis, inspect missingness, and record how many cases are excluded. To drop all observations with any missing value in any variable, we can apply **drop_na()** to the entire dataframe. 
+```{r}
+df_drop_na<- df_pisa %>% drop_na()
+```
+
+If you want to keep missing values in the dataframe, please pay attention to any calculations on variable with missing values. Many functions return a missing result unless you specify how to handle missingness. For example, `mean()` with an `NA` returns `NA` without necessarily issuing a warning:
+
+```{r}
+# This returns NA because na.rm defaults to FALSE.
+mean(df_pisa$escs) 
+
+# This will ask R to remove NA when calculating the mean, but it will not change the actual dataframe
+mean(df_pisa$escs, na.rm=TRUE) 
+```
+
+#### Exercise 8
+
+Drop all observations with missing values in the variable "joyscie". Give the new dataframe any name you like.
+
+```{r}
+#| eval: false
+
+```
+
+## A Quick Summary
+
+* To check variable types: **class()**, **glimpse()**, **str()**.
+* To convert variable types: **as.numeric()**, **as.factor()**, **as.character()**... ...
+* To summarize numerical variables: **summary()**, **describe()**.
+* To check factor levels: **levels()**, **nlevels()**.
+* To order factor levels: **ordered()**.
+* To generate frequency tables: **table()**, **count()**, or **summary()**.
+* To generate marginal proportion tables: **prop.table()**, or use the **group_by()** summary statistic approach. 
+* To check missing values: **is.na()**
+* To recode missing values: use **na_if()** to recode other values into NA, and **replace_na()** to recode NAs into other values. 
+* To drop observations with missing values: **drop_na()**.
+
+## Optional: Tables with kable()
+
+You may have noticed that some tables produced in R do not look very nice in the final output. There are many packages helping us to make beautiful tables! The most popular package is [kableExtra](https://cran.r-project.org/web/packages/kableExtra/vignettes/awesome_table_in_html.html). 
+Here I'm reproducing the descriptive statistics table with the **kable()** and **kable_styling()** function added to the end, and you can see the difference it makes. 
+
+```{r}
+#| message: false
+## Generating the table and calling it table_eg
+table_eg<- df_pisa %>%
+  select_if(is.numeric) %>% 
+  describe() %>%
+  select(n, mean, sd, median, min, max, range, skew, kurtosis)
+```
+
+The table used to look like this:
+
+```{r}
+table_eg
+```
+
+Now we are going to add kable styles to it: 
+
+```{r}
+table_eg %>%
+  kable(digits=2) %>% # Convert the table into a "kable" first, and keep two digits only when presenting the table.
+  kable_styling() # Add styles to the kable
+```
+
+You can add more options to **kable_styling()**, but these options will only be displayed in the html format. For example:
+
+* "striped" to make striped rows;
+* "hover" to change row color when your mouse moves over;
+* "condensed" to reduce row spaces;
+* "responsive" to make the table responsive to screen sizes - i.e. if you look at the table on your phone, it will shrink and let you scroll over.
+
+```{r}
+table_eg %>%
+  kable(digits=2) %>%
+  kable_styling(bootstrap_options = c("striped", "hover", "condensed", "responsive"))
+```
+
+Kable is very powerful; you can specify many options such as text fonts, cell colors, nested columns and rows, and so on. By default, a kable will take the full width of the browser window, but you can use full.width=FALSE to turn it off. Kable also provide several default styles. For example, the "classic" printing style:
+
+```{r}
+table_eg %>% 
+  kable(digits=2) %>%
+  kable_classic("hover", full_width = F)
+```
+
+The "minimal" style:
+
+```{r}
+table_eg %>% 
+  kable(digits=2) %>%
+  kable_minimal("hover", full_width=F)
+```
+
+I'll start using kable tables in the following chapters to make things look nicer, and you are encouraged to make use of it too! Please feel free to check its [official website](https://cran.r-project.org/web/packages/kableExtra/vignettes/awesome_table_in_html.html) for more possibilities!
+
+## Final Exercise
+
+Start a new Quarto document for this exercise and render it to HTML. Include the code, the output, and a short explanation of your decisions. 
+
+1. Import `data/pisa/pisa-schools.csv` from the project root, using an authorized local copy. Here is a recap of the mini codebook:
+
+* **cnt**: country.
+* **cntschid**: again, this is the unique school id; we will use this variable to merge it with our student-level dataset.
+* **schsize**: school size (number of students)
+*  **schltype**: type of school: 1=Private Independent, 2=Private Government-dependent, 3=Public.
+*  **stratio**: student-teacher ratio
+*  **scieres**: a constructed index on school science resource.
+
+Check the variable type/class of all variables. Are they all in correct classes? If not, change the wrong ones into the correct class. 
+
+2. How many missing values are there in each variable? Hint: use is.na() and colSums().
+
+3. Use summary() to show the main descriptive statistics of **all** variables in this dataset. Then use describe() to show the descriptive statistics of **numeric** variables in this dataset. Do you notice anything weird in any variable? 
+
+4. Recode 999 in "stratio" to NA. Then look at this variable using summary() again. 
+
+5. Create a frequency table for schltype to look at how many schools there are in each category, including NAs. Then recode NA in schltype to "Unknown". Create a frequency table again. 
+
+6. Calculate the mean, median, and variance of science resource by country. Any interesting insights? 
+
+7. Cross-tabulate country and school type to show the shares (percentages) of public, private independent, and private government dependent schools in each country. Any interesting findings? 
+
+8. Drop all observations with missing values. How many cases are removed?

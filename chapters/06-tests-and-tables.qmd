@@ -1,0 +1,506 @@
+# Comparisons, Statistical Tests, and Descriptive Tables {#sec-tests-and-tables}
+
+Match common tests to a question, interpret uncertainty, and build a descriptive table.
+
+::: {.callout-note title="What these examples estimate"}
+These prepared PISA extracts support practice with R. The score examples use a single plausible value, not an observed individual test score. The ordinary tests and models below do not account for survey weights, school clustering, or plausible-value uncertainty. Their p values and intervals demonstrate model output, and should not be reported as PISA population results. See the [PISA analysis guide](../appendices/pisa-analysis.qmd) for the research workflow.
+:::
+
+## Learning objectives
+
+- Match a test to its estimand, variable types, and assumptions.
+- Interpret a difference and its uncertainty alongside a p value.
+- Create descriptive tables with explicit statistics and test choices.
+
+## Setup
+
+Here are the packages we'll use in [the comparisons, statistical tests, and descriptive tables chapter](06-tests-and-tables.qmd). Please note that when you install the gtsummary package, if you get a warning about an outdated version of 'rlang' or any other package, please try the following:
+
+* Restart your R Session (Session -> Restart R);
+* Install the 'rlang' package (or any other package in the warning message) again;
+* And then install the gtsummary package again.
+
+```{r}
+library(tidyverse)
+library(kableExtra)
+library(broom)
+library(Hmisc)
+library(corrplot)
+library(GGally)
+library(gtsummary)
+library(gt)
+```
+
+You already know how to visualize the relationship between two variables, and how to generate group summary statistics. However, reviewers will ask you: how do you know what you observe and visualize are something existing in the wider population, not something by coincidence and only exist in your sample?
+
+For example, when you observe differences in boys' and girls' science performance, is it just a coincidence in your sample, or something more general in the population? 
+
+To answer these questions,we have some basic **statistical testing** methods before moving to more sophisticated statistical models. In this chapter, I will show you the most common testing methods we use for different types of variable relationships. We will continue to use the PISA data. To refresh your memory, here are the top 10 rows of our dataset: 
+
+```{r}
+#| results: hide
+#| message: false
+df_raw <- read_csv("data/pisa/pisa-testing.csv", 
+                    col_types = cols(
+                      cnt = col_factor(),
+                      gender = col_factor(), 
+                      immig = col_factor(),
+                      age = col_double())
+                    ) 
+
+head(df_raw) %>% kable(digits=2) %>% kable_styling(full_width=F)
+
+```
+## Recode Categorical Variables
+
+Before we start the statistical testing part, let's get back to categorical variables for a second. A categorical variable may arrive as numerical codes even though the numbers name categories rather than quantities. You may have a companion codebook showing you what these numbers mean, but these labels are not stored in the data. 
+
+For example, in the PISA dataset used in this chapter, you may have noticed that the gender variable is stored as 1 and 2:
+
+```{r}
+# check the levels of gender
+levels(df_raw$gender)
+```
+
+After checking the codebook, you find that 1 means girls, and 2 means boys. You want to recode the variable so that the categories are readable. There are many ways to recode a variable, and here are two simple ways:
+
+Method 1: Use the **recode()** or **recode_factor()** function; it can be used independently or with **mutate()**. This works particularly well with factor variables, as the level order will be kept the same: 
+
+```{r}
+# recode the variable
+df_pisa <- df_raw %>%
+  mutate(gender = recode(gender, "1"="Girl", "2"="Boy"))
+
+# Now recheck the levels of gender
+levels(df_pisa$gender)
+```
+
+You can use **recode()** directly with factors; it will preserve the existing order of levels while changing the values. Alternatively, you can use **recode_factor()**, which will change the order of levels to match the order of replacements.
+
+```{r}
+df_pisa <- df_raw %>% 
+  mutate(gender=recode_factor(gender, "2"="Boy", "1"="Girl"))
+
+levels(df_pisa$gender)
+```
+
+Method 2: Use **case_when()** with **mutate()**. This method is more flexible and works with non-factor variables as well. After recoding, you can use **factor()** to make sure the new variable is a factor variable. 
+
+```{r}
+# Although if_else() can do the same, I'm using the more general case_when() function here because you might want to recode a categorical variable with more than two categories, and case_when() is more flexible in handling these situations.
+df_pisa <- df_raw %>%
+  mutate(gender = case_when (gender==1 ~ "Girl", 
+                             gender==2 ~ "Boy"),
+         gender = factor(gender))
+
+levels(df_pisa$gender)
+```
+
+Here in both methods, I used the same variable name, so the new variable will replace the old variable. If you use a new variable name, you will keep both variables in the data.
+
+## Categorical + Numerical: Compare Group Means
+
+Now we can start to discuss statistical testing!
+
+When we want to test the relationship between a categorical and a numerical variable, the most commons scenario is to compare the means of the numerical variable by group to decide whether they significantly differ across different groups in the categorical variable. The testing method we use depends on how many categories there are in the categorical variable. 
+
+### Compare Means of Two Groups
+
+When there are only two groups in the categorical variable, we use a **t-test**. In R, the function is **t.test()**. Its default two-independent-group procedure is Welch's t test, which allows unequal variances. A paired design needs a paired procedure and a justified pairing; it is a different comparison. For example, we want to test whether boys and girls have the same mean science performance:
+
+```{r}
+t.test(science_example ~ gender, data=df_pisa) 
+```
+
+R prints out a lot of information. We pay most attention to the p-value - under a conventional alpha of 0.05, a smaller p value is often described as statistically significant. Interpret that value alongside the difference, uncertainty, and model assumptions. Here we are actually testing whether the **group difference** is significantly different from 0 or not. 
+
+Compare the displayed p value with a prespecified alpha. A large p value is insufficient evidence against a zero difference under this model; it does not establish that the groups are equivalent.
+
+We usually want the results to be displayed in a more efficient way. I often use the **tidy()** function from the **broom** package to put the most important results in one row: 
+
+```{r}
+t.test(science_example ~ gender, data=df_pisa) %>% tidy()
+```
+
+Here, "estimate" is the group difference; you may need to run t.test() or table() first to figure out which group is "estimate1" and which is "estimate2" here. 
+
+You can then save the results as any dataframe and edit it as you like.
+
+#### Exercise 1
+
+Use t-test to compare the math performance between boys and girls. Is there a statistically significant difference? How about joy in learning science?
+
+### Optional: Multiple t-tests at the same time
+
+Why do I want all results in one row? Because this makes it much easier to do the same t.test for multiple groups. For example, if I want to test for gender differences in science performance in each country, I can use **group_by()** first, and ask R to do the same thing for each group.
+
+Here another useful function is **do()**, which just asks R to **do** something by group. 
+
+```{r}
+df_pisa %>%
+  group_by(cnt) %>%
+  do(tidy(t.test(science_example ~ gender, data=.))) # Note here: use "data=." after group_by, R will take each group data as the dataset for t.test.  
+```
+And I can easily make it a clean and nice table by making some further edits:
+
+```{r}
+df_pisa %>%
+  group_by(cnt) %>%
+  do(tidy(t.test(science_example ~ gender, data=.))) %>%
+  select(Country=cnt, Boy=estimate1, Girl=estimate2, Difference=estimate, P=p.value) %>%
+  kable(digit=3, caption="Testing Gender Differences in Science Performance by Country") %>%
+  kable_styling(full_width = F)
+
+```
+
+Read each country's estimate, interval, and p value from the regenerated output. Country-specific tests do not directly test whether the country gaps differ from one another. Repeated testing also raises a multiple-comparison question.
+
+### Comparing Means of Three or More Groups
+
+What if my categorical variable has three or more categories? This means we need to compare the means of the numerical variable across three or more groups. For example, what if we want to compare science performance across the three immigration status groups? 
+
+You can surely take out two groups each time and compare them. Sometimes, we want to know whether **all three groups** have the same mean or not. In this case, we use **Analysis of Variance (ANOVA)**. In R, we simply use **aov()**, and then use **summary()** to get the test results: 
+
+```{r}
+aov(science_example ~ immig, data=df_pisa) %>% summary()
+```
+
+The ANOVA null hypothesis is that all group means are equal. A small p value provides evidence against that joint null under the model's assumptions; it does not say that every pair differs. Ordinary ANOVA assumes independent observations and a common within-group variance. For unequal variances, `oneway.test()` implements Welch's alternative.
+
+However, we still don't know where the difference exists. To locate the actual difference, we can use a **Tukey's test**, which does multiple comparisons of means. In R, you can use the function **TukeyHSD()** after running ANOVA:
+
+```{r}
+aov(science_example ~ immig, data=df_pisa) %>% TukeyHSD() 
+```
+
+Now you get three pairs of testing results and you can clearly see where the differences are significant. Read each adjusted p value and interval from the current output. Tukey intervals account for this family of pairwise mean comparisons under the ANOVA model; they do not account for all exploratory tests in a project.
+
+#### Exercise 2
+Do the three countries in this dataset have the same level of science performance?
+If not, where does the difference come from?
+
+### Optional: Nice Table for Multiple ANOVA 
+
+Let's do this for every country and use **tidy()** to make a nicer table:
+
+```{r}
+df_tukey<- df_pisa %>% 
+  group_by(cnt) %>%
+  do(tidy(TukeyHSD(aov(science_example ~ immig, data=.)))) %>%
+  select(Country=cnt, Contrast=contrast, Difference=estimate, P = adj.p.value) 
+
+df_tukey %>%
+  kable(digits=2) %>%
+  kable_styling(full_width=F)
+```
+
+We can further make this table more efficient by removing the p-value column, adding stars to group differences, and then reshape it from long to wide form:
+
+```{r}
+df_tukey_efficient <- df_tukey %>% 
+  mutate(star = case_when (P>=0.01 & P <0.05 ~ "*",
+                           P>=0.001 & P <0.01 ~ "**",
+                           P <0.001 ~ "***",
+                           TRUE ~ ""),
+         Difference = round(Difference, 2),
+         Diff_Star = paste(Difference, star),
+         Contrast=recode(Contrast, 
+                         "First-Generation-Native"="FirstGen-Native",
+                         "Second-Generation-Native"="SecondGen-Native",
+                         "Second-Generation-First-Generation"="SecondGen-FirstGen")) %>%
+  select(Country, Contrast, Diff_Star) %>%
+  pivot_wider(names_from=Contrast, values_from=Diff_Star)
+
+df_tukey_efficient %>% 
+  kable(digits=2, caption="Testing Differences in Science Performance Across Immigration Status Groups by Country") %>%
+  kable_styling(full_width = F)
+
+```
+
+## Two Categorical Variables: Compare Proportions using Chi-Square Test
+
+Now we want to test the relationship between **two categorical variables**. This often means we want to compare the proportions of one variable categories across another variable categories. 
+
+For example, I would like to examine the association between gender and immigration status, i.e. whether the proportion of girls vary significantly across immigration status groups. 
+
+Here we use a **Chi-square Test**. In R, the function is **chisq.test()**:
+
+```{r}
+chisq.test(df_pisa$gender, df_pisa$immig) 
+
+```
+
+The test assesses independence between the two categorical variables under its sampling assumptions. Read its current p value from the output; lack of significance is not evidence of equivalence. 
+
+Let's make things more complex. I would like to do the chi-square test on the association between gender and immigration status groups for every country. Similar to the previous approach, I can use the **group_by()** and **do()** functions:
+
+```{r}
+df_pisa %>%
+  group_by(cnt) %>%
+  do(tidy(chisq.test(.$gender, .$immig))) %>% 
+  # the period sign represents the group datasets
+  select(Country=cnt, P=p.value)
+
+```
+
+Use the Finland subset to inspect how an association test is constructed. Its interpretation still depends on the sampling assumptions:
+
+```{r}
+df_fin<- df_pisa %>% filter(cnt=="FIN", !is.na(immig))
+chisq.test(df_fin$immig, df_fin$gender)
+```
+
+To figure other which category is contributing to the difference, we can look at the **residuals**. 
+
+`chisq.test()$residuals` returns Pearson residuals, `(observed - expected) / sqrt(expected)`. Squaring these residuals gives cell contributions to the uncorrected Pearson statistic. Use their signs to distinguish counts above and below expectation; standardized residuals are available separately as `$stdres`.
+
+```{r}
+my_chisq<- chisq.test(df_fin$immig, df_fin$gender)
+my_chisq$residuals
+```
+
+Inspect the signs and magnitudes alongside the observed and expected counts. A large cell residual can suggest a question for follow-up; it does not identify an explanation for the pattern.
+
+The chi-square approximation depends on **expected cell counts**, not a rule about any one observed count being below 5. Inspect `my_chisq$expected`. Sparse expected counts may call for an exact or simulated procedure, such as `fisher.test()`, if its sampling assumptions fit the question. Survey data require a design-appropriate method as well.
+
+### Exercise 3
+Is the distribution of student immigration status the same across the three countries? If not, which categories are contributing most to the results?
+
+## Two Continuous Variables
+
+### Correlation Coefficients
+
+We already know how to draw scatter plots to display the relationship between two continuous variables. If you remember, we added a fit line to these scatter plots and also added the correlation coefficient with a p-value. Here is how to do it without the plot. 
+
+Let's say we want to examine the relationship between student family escs and their science performance, and we want to test whether this relationship is statistically significant or not. 
+
+To calculate the correlation coefficient, we use the function **cor()**. You should specify how to deal with missing values, or you can remove missing values before you feed the dataset to cor(). Here I'll ask R to only use the complete observations (i.e. dropping missing values in either variables). 
+
+There are three commonly used types of correlation coefficients: Pearson, Kendall, and Spearman. They answer different questions: Pearson summarizes linear association in the original values; Spearman and Kendall summarize rank association and can be useful for monotonic relationships or ordinal measurements. Ties and outliers also affect the choice. Here we use Pearson:
+
+```{r}
+# Only use non-missing values: 
+cor(df_pisa$escs, df_pisa$science_example, use="complete.obs")
+
+```
+
+The correlation coefficient summarizes the direction and strength of the linear association in the selected observations. If we want to get a p-value, we can use **cor.test()** instead:
+
+```{r}
+cor.test(df_pisa$escs, df_pisa$science_example, use="complete.obs")
+```
+
+#### Exercise 4
+
+What is the correlation between students' science performance and their joy in learning science? Is it a significant correlation?
+
+### Optional: Multiple Correlation Tests in a Nice Table
+
+Again, we can add **tidy()** to the end to extract all results in one row:
+
+```{r}
+cor.test(df_pisa$escs, df_pisa$science_example, use="complete.obs") %>% tidy()
+```
+
+And do the same test for all three countries:
+
+```{r}
+df_pisa %>% 
+  group_by(cnt) %>%
+  do(tidy(cor.test(.$escs, .$science_example, use="complete.obs"))) %>%
+  select(Country=cnt, Correlation=estimate, P=p.value) %>%
+  kable(digits=2, caption="Correlation Between ESCS and Student Science Performance by Country") %>%
+  kable_styling(full_width=F)
+```
+
+### Correlation Matrix
+
+When we examine a dataframe with multiple continuous variables, a very helpful technique is to produce a **correlation matrix** between every pair of variables out of all continuous variables.
+
+For a basic correlation matrix, we can still use the **cor()** function, this time feeding it the entire dataset with all numerical variables:
+
+```{r}
+# I'm creating a dataframe with all numerical variables related to science
+df_corr<- df_pisa %>%
+  select(joyscie, instscie, scieeff, escs, science_example) 
+
+# Here I use the "pairwise" option for missing values, this means R will only exclude missing values when it calculates the correlation coefficients for each pair of variables. R will not remove all missing value upfront, and this ensures all available information will be used. 
+cor(df_corr, use="pairwise") %>% round(2)
+
+```
+This table displays the pairwise correlations. With pairwise deletion, different cells can use different observations and the matrix need not be positive semidefinite. Inspect pair-specific sample sizes and justify the missing-data strategy rather than treating pairwise deletion as a universal solution.
+
+If you need the p-value, a helpful function is **rcorr()** from the **Hmisc** package. Note that **rcorr()** only takes matrix, which is a special table format in R. We can use **as.matrix()** to make sure our table is in the correct format before feeding it to rcorr(), or you may get a warning message. 
+
+```{r}
+df_corr %>% as.matrix() %>% rcorr()
+```
+
+You will get three tables from **rcorr()**: first is the correlation coefficient table; second is the N table, which shows the number of cases without missing values for each pair of variables; third is the p-value table.
+
+Apparently, this can be used for quick checks but is not a good way to display the results. There are more advanced functions that can help you to visualize the entire correlation matrix! 
+
+**WARNING**: The **Hmisc** package also has a **summarize()** function, which conflicts with the **summarize()** function we have been using from **dplyr**. If you load both packages for your analysis in the same R session, you will need to specify which **summarize()** you are calling when you need it. This can be done with **dplyr::summarize()**. 
+
+For example, this may give you a warning because R is using the wrong **summarize()** function from **Hmisc**:
+
+```{r}
+#| eval: false
+df_pisa %>% group_by(gender) %>% summarize(N=n())
+```
+
+And you should do this instead:
+
+```{r}
+#| message: false
+df_pisa %>% group_by(gender) %>% dplyr::summarize(N=n())
+```
+
+### Visualizing Correlation Matrix
+
+The most classic package used to visualize a correlation matrix is **corrplot**. To use it, you will need to produce and store the correlation matrix first, and then feed the matrix to the **corrplot()** function: 
+
+```{r}
+#| fig-alt: "A correlation matrix uses circle size and color to summarize pairwise correlations among enjoyment, motivation, self-efficacy, ESCS, and science PV1. Numerical correlations are printed above."
+M <- cor(df_corr, use="pairwise") %>% round(2)
+
+corrplot(M)
+```
+
+The size and color of the circles represent the strength of the correlations. You can also choose from several designs, for example:
+
+```{r}
+#| fig-alt: "The same pairwise correlation matrix displays rounded numbers in its cells, providing a numerical alternative to the circle display."
+corrplot(M, method="number")
+```
+
+```{r}
+#| fig-alt: "Only the upper triangle of the correlation matrix is shown to avoid duplicating symmetric comparisons."
+corrplot(M, type="upper")
+```
+
+### Optional: Pairwise Visualization for All Variables
+
+There are actually ways to visualize all possible combinations of multiple variables if you want to look at all possible relationships in your dataset. However, you should have a clear plan in mind before you visualize anything.  
+
+Among several packages for this purpose, my favorite is **GGally**, which is an extension of ggplot2. It has a powerful function called **ggpairs()** that will make smart guesses of what you need and produce plots like the following:
+
+```{r}
+#| fig-alt: "A pairs matrix combines distributions and pairwise comparisons for recorded gender, ESCS, science PV1, and self-efficacy. Interpret its ordinary tests as demonstrations."
+#| message: false
+#| warning: false
+# Since ggpairs will produce a plot for every pair of variables in the entire dataset, I'm keeping four variables only to make sure things are readable and meaningful. 
+df_vis<- df_pisa %>% select(gender, escs, science_example, scieeff)
+
+ggpairs(df_vis)
+
+```
+
+What did this one simple line of code do exactly? 
+
+* The diagonal line shows the plots for single variable distributions. Here for numerical variables, it produced density plots, and for categorical variables (gender), it produced a bar plot.
+
+* The other squares display the relationship between all pairs of variables. For each pair, the relationship is visualized/displayed in two different ways:
+
+  * When there are a categorical and a numerical variable, it produced grouped box plots in one square, and two histograms in another square. 
+
+  * When there are two continuous variables, it produced the correlation coefficient with significance test result in one square, and a scatter plot in another square. 
+
+* If there are two categorical variables, you will see grouped bar plots. 
+
+Note that this may not be the best way to visualize everything, as we often have more than 4 variables, and the whole plot can become very crowded and difficult to read. Use it cautiously. 
+
+## Make Descriptive Tables with gtsummary
+
+### Full Summary Statistics Tables
+
+You can use the combination of functions we have covered to build descriptive tables as you like. There are actually many packages that can help you to do this more easily. For a nice list and comparison, please consult [the gtsummary guide](https://www.danieldsjoberg.com/gtsummary/articles/tbl_summary.html).
+
+My favorite so far is the **tbl_summary()** function from the **gtsummary** package. It will produce a table in the **gt** format, which is an alternative to **kable**. The table can then be saved in different formats like html, word, excel, pdf, etc. 
+
+I'll show you how to make a customized descriptive table here; please check the [official manual of gtsummary](https://www.danieldsjoberg.com/gtsummary/articles/tbl_summary.html) for more detailed instructions.
+
+We can use **tbl_summary()** function to produce the descriptive statistics in one table for all of my variables:
+
+```{r}
+
+df_pisa %>% 
+  select(-cntstuid) %>% # excluding the ID variable 
+  tbl_summary(missing="no") # Not listing missing values
+
+```
+### Descriptive Table by Groups
+
+You can also get descriptive data by group and even test for group differences. `tbl_summary()` builds the descriptive table; `add_p()` adds tests using documented defaults. Correct variable types do not by themselves establish that a default test fits the design. Check missingness, clustering, weights, cell counts, and the comparison being tested:
+
+```{r}
+#| message: false
+#| warning: false
+df_pisa %>% 
+  select(-cntstuid) %>%
+  tbl_summary(by=gender, missing="no") %>%
+  add_p() %>% # Test for group differences 
+  add_overall() # Add statistics for the overall sample
+
+```
+The Wilcoxon rank-sum test compares ranks across independent groups under its distributional null. It is not generally a test of equality of means, and a median or location-shift interpretation requires further assumptions about the distribution shapes.
+
+By default, **tbl_summary()** displays counts and percentages for categorical variables and medians with first and third quartiles for continuous variables. Specify `statistic` explicitly when you want means and standard deviations. You can change these settings easily, and also change variable labels and table designs. If any variable is not described the way you like, you can also specify its type within tbl_summary(): 
+
+```{r}
+df_desc<- df_pisa %>% 
+  select(-cntstuid) %>% # excluding the ID variable 
+  tbl_summary(by=gender, 
+               type=list(
+                c(age, joyscie, instscie, scieeff, escs, math_example, science_example)~"continuous",
+                c(cnt, immig) ~"categorical"), # Specifying variable type. You may not need to specify the type for all variables; try tbl_summary without this setting first to see which variables are not showing up the way it should be, and only specifying the correct type for those ones.  
+              statistic = list(all_continuous() ~ "{mean} ({sd})", # display mean and sd for all continuous variables, sd in parentheses.
+                               all_categorical() ~ "{n} ({p}%)"), # display N and percentage for all categorical variables, percentage in parentheses.
+              digits = all_continuous() ~ 2,
+              label = list(cnt ~ "Country",
+                           age ~ "Age",
+                           immig ~ "Immigration Status",
+                           joyscie ~ "Joy in Learning Science",
+                           instscie ~ "Instrumental Motivation",
+                           scieeff ~ "Self-Efficacy",
+                           escs ~ "Family ESCS",
+                           math_example ~ "Math Performance",
+                           science_example ~ "Science Performance"),
+              missing="no") %>%
+  add_p(list(all_continuous() ~ "t.test", 
+             all_categorical() ~ "chisq.test")) %>% # add statistical testing for group differences and specifying test types.
+  add_overall() %>% # add descriptive statistics for the overall sample
+  bold_labels() %>% # bold variable labels
+  bold_p() %>% # bold significant p-values 
+  modify_header(label ~ "**Variable**")  %>% # update column headers 
+  as_gt() %>% # reformat the table into the gt format, this is prepraing for the following steps of adding table header and saving the table. 
+  tab_header(title = "Table 1: Descriptive Statistics by Gender")
+
+# Show the table
+df_desc
+```
+
+What a nice table! 
+
+You can also save the gt table in an html, tex, ltx, or rtf file using the **gtsave()** function from the **gt** package. If you want to open and edit the table in MS Word later, the rtf format is the most appropriate format.
+
+```{r}
+#| eval: false
+gtsave(df_desc, "outputs/table1.rtf")
+
+# You can now find the table file in your work directory, which should be the same folder with this qmd file. Open and edit it as you like. 
+```
+
+## A Quick Summary
+
+- **t.test()**: For comparing means between two groups, i.e. testing the relationship between a numerical variable and a categorical variable with two groups. 
+- **aov()**: An ANOVA test, for comparing means across three or more groups, i.e. testing the relationship between a numerical variable and a categorical variable with three or more groups. Use **summary()** after it to get the p-value. 
+- **TukeyHSD()**: Use after the ANOVA test to show differences by each pairs of categories. 
+- **prop.test()**: Tests equality of specified proportions using a chi-square approximation; in a two-group comparison this is related to a two-sided z test. Supply the intended success counts and denominators explicitly.
+- **chisq.test()**: Tests independence in a contingency table, including a 2-by-2 table, or goodness of fit for a single count vector. Check expected counts and the sampling design.
+- **cor()**: Produce correlation coefficients, or the entire correlation matrix. 
+- **cor.test()**: Test a correlation. From the **stats** package included with R. 
+- **corrplot()**: Visualize correlation matrix.
+- **ggpairs()**: Visualize all possible bivariate combinations in your dataset. From the **GGally** package.
+- **tbl_summary()**: Quickly make descriptive tables for the entire dataset. From the **gtsummary** package.
+- **gtsave()**: Save a gt format table into a separate file for later edits. From the **gt** package.

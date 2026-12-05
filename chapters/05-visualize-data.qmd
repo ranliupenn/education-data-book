@@ -1,0 +1,740 @@
+# Visualizing Education Data {#sec-visualize-data}
+
+Choose plots appropriate to variable types, compare distributions, and export a figure.
+
+::: {.callout-note title="What these examples estimate"}
+These prepared PISA extracts support practice with R. The score examples use a single plausible value, not an observed individual test score. The ordinary tests and models below do not account for survey weights, school clustering, or plausible-value uncertainty. Their p values and intervals demonstrate model output, and should not be reported as PISA population results. See the [PISA analysis guide](../appendices/pisa-analysis.qmd) for the research workflow.
+:::
+
+## Learning objectives
+
+- Choose a display for a categorical or numerical comparison.
+- State the sample, denominator, scales, and uncertainty represented in a figure.
+- Export a clearly labeled figure and distinguish association from causation.
+
+## Load Packages
+```{r}
+library(tidyverse)
+library(kableExtra)
+library(ggpubr)
+library(ggridges)
+```
+
+## Basics of ggplot
+
+Data visualization can help us to easily identify trends and facilitate comparisons. R provides base plotting functions such as plot() and hist() that can produce simple graphics. However, we prefer to use a more developed and flexible package, **ggplot2**, for data visualization. This package is part of the **tidyverse** collection so you don't have to load it separately. You can find [details about the package here](https://ggplot2.tidyverse.org/). In addition, this is an extended [free textbook for ggplot2](https://ggplot2-book.org/index.html).
+
+Before we move on to the specific plots, you need to know that different variables require different ways to visualize. Some types of plots are used to visualize one single variable, while some others are used to visualize the correlation between two variables. Numerical and categorical variables also require different types of plots. 
+
+You also need to make sure your dataset is in a tidy shape before you start visualizing it. In particular, you should make sure your categorical variables are identified as factors, and your numerical variables are identified as numerical.
+
+The ggplot2 package uses a set of unique **grammar of graphics** to make things easier to handle. In the ggplot() function, you will need to identify:
+
+- **data**: your data frame;
+- **aes**: aesthetic settings, used to identify variables you want to plot and map them to the correct position (i.e. x axis, y axis, color, line type); we write it as aes(x=..., y=..., color=...). 
+- **geom**: geometric objects, used to specify what type of plot you want; some common functions include geom_line(), geom_point(), geom_histogram(), etc.
+- **labs**: edit plot title, axis titles, and legend title.
+- **stat**: optional, summary or transform data when needed;
+- **facet**: optional, split data into multiple subplots when needed.
+- **theme**: optional, other adjustments for fonts, color, etc. 
+
+In the following examples, I will keep using the selected and filtered PISA dataset to show you how to produce some most commonly used plots for each type of variable. Note that I have selected variables and recoded missing values before importing, so it is different from the previous chapter PISA files we used. I also dropped all missing values just for the purpose of this chapter. 
+
+```{r}
+#| results: hide
+df_pisa <- read_csv("data/pisa/pisa-visualization.csv", 
+                    col_types = cols(
+                      cnt = col_factor(),
+                      gender = col_factor(), 
+                      immig = col_factor(),
+                      age = col_double())
+                    )  %>% drop_na()
+
+glimpse(df_pisa)
+
+```
+A quick recap on the variables:
+
+- **cnt**: country, factor variable.
+- **cntstuid**: student id.
+- **age**: student age, numerical variable.
+- **gender**: student gender, factor variable.
+- **immig**: immigration status, factor variable.
+- **joyscie**: joy in learning science, numerical variable.
+- **instscie**: instrumental motivation to learn science, numerical variable.
+- **scieeff**: self-efficacy in science, numerical variable.
+- **escs**: family economic, social, and cultural status index, numerical variable. 
+- **math_example**: the first mathematics plausible value, used only for a coding demonstration, numerical variable.
+- **science_example**: the first science plausible value, used only for a coding demonstration, numerical variable. 
+
+## Univariate Distribution
+
+### Categorical Variable: Bar Plot
+
+The most common plot used to visualize one single categorical variable is **bar plot**, and we can use the **geom_bar()** function to create one. For example, to check the distribution of the country variable (e.g. how many students are there in each country), the most basic plot will look like this: 
+
+```{r}
+#| fig-alt: "A bar chart compares the numbers of complete-case teaching records for Finland, Japan, and the United States."
+# The first line point out the dataframe and variable. Note how we put the variable at focus in aes(). 
+# Then we use "+ geom_bar()" to tell R the type of plot we want.
+# Be careful: not to mix up "+" and the pipe "%>%"! 
+
+ggplot(df_pisa, aes(x=cnt)) +  
+  geom_bar()
+
+```
+
+You can easily change the color of the bars, add plot title, and edit axis titles:
+
+```{r}
+#| fig-alt: "Labeled vertical bars compare teaching-sample counts for the three countries, using a single fill color."
+# Here I'm using labs() to add plot title and edit axis titles
+
+ggplot(df_pisa, aes(x=cnt)) +  
+  geom_bar(fill = "lightgreen") + 
+  labs(x = "Country",
+        y = "Frequency",
+        title = "Number of Students in Each Country Sample")
+
+```
+
+There are many ways to adjust colors in ggplot. If you would like to directly call a color by its name like what I did above, you can find some more color names [in this link](https://ggplot2.tidyverse.org/reference/aes_colour_fill_alpha.html).
+
+If you want horizontal bars instead of vertical, you can put the variable on the y axis instead of x:
+
+```{r}
+#| fig-alt: "Horizontal bars compare teaching-sample counts by country; country is on the vertical axis and count on the horizontal axis."
+df_pisa %>% 
+  ggplot(aes(y=cnt)) +   # Note here I changed x to y
+  geom_bar(fill = "cornflowerblue") + 
+  labs(y = "Country", 
+        # Note x and y axis titles are also flipped here. 
+        x = "Frequency", 
+        title = "Number of Students in Each Country Sample")
+
+
+```
+
+Another situation is when you already have the frequency table. For example, you table may simply show the total number of each category:
+
+```{r}
+#| message: false
+df_fre<- df_pisa %>% 
+  group_by(cnt) %>% 
+  count(sort=TRUE)
+
+df_fre 
+
+```
+If you only have the frequency table df_fre but not the original table df_pisa, you can still draw a barplot by simply adding the parameter stat="identity" to geom_bar. 
+
+```{r}
+#| fig-alt: "Country counts are plotted from the frequency table printed above, using the identity statistic instead of recounting rows."
+#| message: false
+# I'm adding stat="identity" to geom_bar() because we already have the stats we need and R does not need to calculate the count for us.
+
+ggplot(df_fre, aes(x=cnt, y=n)) +
+  geom_bar(stat="identity", fill = "cornflowerblue") +
+  labs(x = "Country", 
+        y = "Frequency", 
+        fill = "Country", # the legend title
+        title = "Number of Students in Each Country Sample")
+
+```
+
+You may have seen **pie charts** everywhere to display the distribution of one single variable. However, a bar chart often makes category comparisons easier to read. This chapter uses bars so readers can compare categories along a common axis.
+
+#### Exercise 1
+
+Create a bar plot for the variable immig to see how many students are there in each immigration status category! Add x- and y-axis titles and change colors if you like.
+
+```{r}
+#| fig-alt: "Bars compare the numbers of teaching-sample records in the Native, Second-Generation, and First-Generation categories."
+df_pisa %>% 
+  ggplot(aes(x=immig)) +
+  geom_bar(fill="lightblue") +
+  labs(x="Immigration Status",
+       y="Count",
+       title="Number of Students by Immigration Status")
+
+```
+
+### Numerical Variable: Histogram and Density Plot
+
+For univariate distribution of **numerical** variables, the most common type of plot is **histogram**. Histograms are similar bar charts; it groups the continuous numerical variable into several "bins", and shows the counts of each bin just like a barplot would do. We can use **geom_histogram()** to create it. 
+
+Let's examine the student economic, social, and cultural status index using the default settings: 
+
+```{r}
+#| fig-alt: "A histogram displays the teaching-sample ESCS distribution using the default number of bins."
+df_pisa %>% 
+  ggplot(aes(x=escs)) +
+  geom_histogram()
+```
+
+`geom_histogram()` defaults to 30 bins and can print a message suggesting a bin width. This book suppresses build messages and has already removed missing values in this example. Specify bins or bin width deliberately:
+
+```{r}
+#| fig-alt: "An ESCS histogram uses 20 bins, illustrating how an explicit bin count controls distribution detail."
+df_pisa %>% 
+  ggplot(aes(x=escs)) +
+  geom_histogram(bins=20, fill="skyblue", color="white") + 
+  # Note: "fill" is the bar color, and "color" is the border color
+  labs(title = "Distribution of ESCS",
+       x="ESCS",
+       y="Count")
+```
+
+Inspect the histogram's shape and center in this sample. An index's original standardization does not ensure normality or a zero mean in a selected extract.
+
+Alternatively, you can specify the bin width instead of total number of bins:
+
+```{r}
+#| fig-alt: "An ESCS histogram uses a bin width of 0.5, so bar intervals have a documented scale width."
+df_pisa %>% 
+  ggplot(aes(x=escs)) +
+  geom_histogram(binwidth=0.5, fill="skyblue", color="white") + 
+  # Note I used "binwidth" here instead of "bins"
+  labs(title = "Distribution of ESCS",
+       x="ESCS",
+       y="Count")
+```
+
+Similarly, we can visualize student self-efficacy in science:
+
+```{r}
+#| fig-alt: "A histogram of science self-efficacy uses a bin width of 0.5 and displays the counts at the ends as well as the center."
+df_pisa %>% 
+  ggplot(aes(x=scieeff)) +
+  geom_histogram(binwidth=0.5, fill="green", color="white") + 
+  labs(title = "Distribution of Self-Efficacy",
+       x="Self-Efficacy",
+       y="Count")
+```
+
+We can tell there are cases concentrated at the extreme values at both ends of the distribution that may worth further exploration.
+
+Depending on your preference, an alternative to **histogram** is the **Kernel density plot**. Basically, this is a "smoothed" histogram where the total area under the curve equals one. We can use **geom_density()** to create one.
+
+```{r}
+#| fig-alt: "A smoothed ESCS density curve represents the distribution with total area one; its vertical axis is density rather than count."
+df_pisa %>% 
+  ggplot(aes(x=escs)) +
+  geom_density(fill="skyblue", color="white") + 
+  # Note here we changed geom_histogram() to geom_density()
+  labs(title = "Distribution of ESCS",
+       x="ESCS",
+       y="Density")
+
+```
+
+#### Exercise 2
+
+Create a histogram and a density plot for the variable "math_example" to check the distribution of student math scores! Edit the options as you like to make it visually pleasing. 
+
+```{r}
+#| fig-alt: "A histogram of the first mathematics plausible value illustrates a 20-unit bin width. These are teaching values, not observed individual test scores."
+df_pisa %>% ggplot(aes(x=math_example)) +
+  geom_histogram(binwidth=20, fill="pink", color="white") +
+  labs(x="Mathematics teaching value (PV1)",
+       y="Count",
+       title="Histogram of Math Score")
+```
+
+```{r}
+#| fig-alt: "A density curve summarizes the first mathematics plausible value in the complete-case teaching sample."
+df_pisa %>% ggplot(aes(x=math_example)) +
+  geom_density(fill="orange", color="white") +
+  labs(x="Mathematics teaching value (PV1)",
+       y="Density",
+       title="Density Plot of Math Score")
+
+```
+
+## Bivariate Comparison or Correlation
+
+Now you have some basic ideas of how to visualize a single variable, and you should have become more familiar with the ggplot grammar of graphics!
+
+Very often, we want to use visualization on two or more variables - sometimes to compare across groups, sometimes to explore the relationship between two variables. The type of plots we need also depend on the level of measurement: categorical or numerical. 
+
+### Two Categorical Variables
+
+For two categorical variables, we can use extensions of bar chart - **stacked bar chart** or **grouped bar chart**. For example, if we want to check the distribution of student immigration status by country:
+
+```{r}
+#| fig-alt: "For each country, a stacked bar shows the sample proportions in the immigration categories. Each country bar has total height one."
+df_pisa %>% 
+  ggplot(aes(x=cnt, fill=immig)) + 
+  # by adding "fill=immig", we tell R to use different bar colors for different immigration categories. 
+  geom_bar(position="fill") + 
+  # by adding position="fill", we ask R to adjust position based on the same "fill" variable, here the immigration variable. This will produce a "stacked" bar plot. 
+  labs(y="Proportion", 
+       # In stacked bar plot, each bar adds up to 100%, and the y axis is showing the proportion of each category.
+       x="Country",
+       title = "Stacked Barplot of Immigration Status by Country",
+       fill="Immigration Status")  # Changing legend title
+
+```
+
+Compare immigration-category proportions within each country in this selected sample. The pooled counts reflect different sample sizes and do not establish national migration patterns.
+
+Let's use a stacked bar plot to check the gender distribution within each immigrant status:
+
+```{r}
+#| fig-alt: "Within each immigration category, a stacked bar shows the proportions of the two recorded gender categories."
+df_pisa %>% 
+  ggplot(aes(x=immig, fill=gender)) +
+  geom_bar(position="fill") +
+  labs(x="Immigration Status",
+       y="Proportion",
+       title="Stacked Barplot of Gender by Immigration Status",
+       fill="Gender")
+```
+
+It looks like there are slightly more boys than girls among the first-generation group. We'll later learn to use a statistical test to confirm whether this is a significant difference or not. 
+
+Alternatively, **grouped bar charts** will put bars side-by-side and also show the different sizes of each group. We can add the following "position" parameter to the **geom_bar()** function to produce a grouped bar chart: 
+
+```{r}
+#| fig-alt: "Side-by-side bars show counts for immigration categories within countries; unlike proportion bars, heights also reflect sample size."
+df_pisa %>% 
+  ggplot(aes(x=cnt, fill=immig)) +
+  geom_bar(position=position_dodge()) +
+  labs(x="Country",
+       y="Count",
+       title="Grouped Barplot of Immigrant Status by Country",
+       fill="Immigration Status")
+```
+
+We can also use **coord_flip()** to flip the x and y axis at the end of the function:
+
+```{r}
+#| fig-alt: "The preceding grouped immigration-category counts are displayed horizontally by country."
+df_pisa %>% 
+  ggplot(aes(x=cnt, fill=immig)) +
+  geom_bar(position=position_dodge()) +
+  labs(x="Country",
+       y="Count",
+       title="Grouped Barplot of Immigrant Status by Country",
+       fill="Immigration Status") +
+  coord_flip()
+
+```
+
+#### Exercise 3
+
+Check out the gender distribution in each country using a horizontal stacked or grouped bar plot!
+
+```{r}
+#| eval: false
+
+```
+
+```{r}
+#| eval: false
+
+```
+
+### Two Continuous Variables
+
+To visualize the relationship between two continuous variables, the most commonly used plot type is **scatter plot**. In **ggplot()**, we can identify the x and y variables in **aes()** first, and then use **geom_point()** to produce a scatter plot. 
+
+For example, if we want to show the relationship between student family ESCS and their science performance in the U.S.: 
+
+```{r}
+#| fig-alt: "An anonymous point cloud shows the US teaching-sample association between ESCS and the first science plausible value; each point represents one record."
+df_pisa %>% 
+  filter(cnt=="USA") %>%
+  ggplot(aes(x=escs, y=science_example)) +
+  geom_point()
+
+```
+
+In this plot, each dot is one observation (here one student). Although we can identify a rough shape, this may not be that helpful since we cannot easily tell the relationship from this huge cloud of dots. We often want to add a *fitted line* to summarize the relationship between the two variables. 
+
+R supports several types of fitted lines; it can be estimated using linear regression or nonparametric methods such as Locally Weighted Scatterplot Smoothing (loess). By default, R will also display a 95% confidence interval surrounding this line. 
+
+We simply add a **geom_smooth()** function after the **geom_point()** function:
+
+```{r}
+#| fig-alt: "A straight fitted line and ordinary-model confidence band summarize the US ESCS and science-PV1 point cloud."
+#| message: false
+df_pisa %>% 
+  filter(cnt=="USA") %>%
+  ggplot(aes(x=escs, y=science_example)) +
+  geom_point() +
+  geom_smooth(method="lm") 
+
+```
+
+Let's change some colors and add the axis titles to make the graph nicer: 
+
+```{r}
+#| fig-alt: "The US ESCS and science-PV1 scatter plot has explicit axis labels and a fitted straight line with a confidence band."
+#| message: false
+df_pisa %>% 
+  filter(cnt=="USA") %>%
+  ggplot(aes(x=escs, y=science_example)) +
+  geom_point(color="skyblue") +
+  geom_smooth(method="lm", color="cornflowerblue") +
+  labs(x="Family ESCS", 
+       y="Science teaching value (PV1)",
+       title="Science Performance by Family ESCS")
+```
+
+Also, note that you can save the ggplot object at any step and then use "+" to add more setting. For example, The above codes are equivalent to the following:
+
+```{r}
+#| fig-alt: "The same labeled US ESCS and science-PV1 plot is reconstructed by saving a ggplot object and then adding labels."
+#| message: false
+p1<- df_pisa %>% 
+  filter(cnt=="USA") %>%
+  ggplot(aes(x=escs, y=science_example)) +
+  geom_point(color="skyblue") +
+  geom_smooth(method="lm", color="cornflowerblue")  
+
+p1 + labs(x="Family ESCS", 
+          y="Science teaching value (PV1)",
+          title="Science Performance by Family ESCS") 
+
+```
+
+The fitted line summarizes a positive ESCS association in this teaching extract. It does not identify an individual gain caused by a change in family resources.
+
+If you want to display the magnitude and statistical significance level of the relationship, you can add the correlation coefficient and the p-value to the scatter plot. An easy way is to use the **stat_cor()** function from the **ggpubr** package:
+
+```{r}
+#| fig-alt: "The US ESCS and science-PV1 plot adds the ordinary Pearson correlation and its p value to the fitted line."
+#| message: false
+p1 + 
+  labs(x="Family ESCS", y="Science teaching value (PV1)",
+       title="Science Performance by Family ESCS") +
+  stat_cor() 
+```
+
+Read the correlation from the regenerated plot. Its sign and magnitude summarize the linear association in this extract. The displayed p value follows the ordinary correlation model, not the full PISA survey design. 
+
+#### Exercise 4
+
+What is the relationship between student science performance (science_example) and joy in learning science (joyscie)? Create a scatter plot to show it! Add the fitted line and correlation statistics. 
+
+```{r}
+#| eval: false
+
+```
+
+### Categorical + Numerical Variables
+
+What if we want to explore the relationship between a categorical and a numerical variable? In this case, we are actually comparing the distribution of the numerical variable in different groups of the categorical variable. A large number of graph types are available for this purpose. 
+
+#### Bar Plot with Group Means
+
+You can calculate the mean of the numerical variable by groups first, and then display the means using a **bar chart**. Here I'm showing the mean science performance by immigration status:
+
+```{r}
+#| message: false
+# Calculate summary statistics by groups first, and store it in a new table
+df_mean <- df_pisa %>% 
+  group_by(immig) %>%
+  summarize(mean_perf = mean(science_example))
+
+# Check the new table
+df_mean 
+```
+
+```{r}
+#| fig-alt: "Bars show pooled sample means of the first science plausible value by immigration category; the source means are printed in the preceding table."
+# Use the new table to produce the bar plot. Here I'll save it in an object called p2 for later use. 
+p2<- df_mean %>% 
+  ggplot(aes(x=immig, y=mean_perf, fill=immig)) +
+  geom_bar(stat="identity", 
+           fill="cornflowerblue",
+           color="skyblue", 
+           alpha=0.4) +
+  labs(x="Immigration Status", 
+       y="Mean Science Performance",
+       title = "Mean Science Performance by Immigration Status") + 
+  theme(legend.position="none") 
+# I'm removing the legend since it is pretty clearly based on the x axis labels
+
+# Simply type out its name to display it. 
+p2
+```
+
+If you want to add the exact number on top of each bar, you can use the **geom_text()** function with options to adjust for the position:
+
+```{r}
+#| fig-alt: "The immigration-category mean bars include rounded numerical labels, matching the mean table above."
+p2 + geom_text(aes(label=round(mean_perf, 2), 
+                   # Rounded to show only two decimal digits
+                   vjust=2)) 
+# Adjusting the position of the text label using "vjust". 
+# Try different numbers to find the best position for your plot.
+
+```
+
+Compare the displayed sample means and their units. This pooled comparison can reflect both within-country differences and the mix of countries in each category.
+
+Note that this graph does not provide any additional information to a group mean table, so actually I do not recommend using a graph this way because this graph takes more space than a table!
+
+#### Grouped Kernel Density Plot
+
+Use a **kernel density plot by group** to explore differences in distribution shape. Plotting does not require a statistically significant group difference:
+
+```{r}
+#| fig-alt: "Overlaid density curves compare science-PV1 distribution shapes across immigration categories; each category density is normalized separately."
+df_pisa %>% 
+  ggplot(aes(x=science_example, fill=immig)) + 
+  # use "fill" to specify that we want different colors for each immigration categories
+  geom_density(alpha=0.4) +  
+  # the alpha parameter handles transparency; alpha=0.4 make the density plots half-transparent
+  labs(x="Science teaching value (PV1)",
+       y="Density",
+       title = "Mean Science Performance by Immigration Status",
+       fill="Immigration Status") 
+
+```
+
+It looks like the entire distribution of the native group is to the right of the two immigrant groups, meaning that overall, the native group tends to achieve higher in science performance.
+
+##### Exercise 5
+
+Create a kernel density plot on math performance by student gender. What do you notice? 
+
+```{r}
+#| eval: false
+
+
+```
+
+#### Side-by-side Box Plots
+
+Another common plot type is the **box plot**. The box displays the 25th, 50th (median) and 75th percentiles of a distribution. By default, the whiskers extend to the most extreme observed values within 1.5 interquartile ranges of the lower and upper quartiles. Observations beyond them are drawn separately; they are not automatically errors. This is a good way to display the overall distribution and to identify outliers. We often use side-by-side box plots to compare distributions across groups.
+
+The ggplot function for box plot is simply called **geom_boxplot()**:
+
+```{r}
+#| fig-alt: "Box plots compare science-PV1 medians, quartiles, whiskers, and separately drawn extreme observations by immigration category."
+df_pisa %>% 
+  ggplot(aes(x=immig, y=science_example, fill=immig)) +
+  geom_boxplot()  
+
+```
+
+It looks like the native group does have some extreme value at both ends of the distribution. 
+
+Note the middle line in the box shows the median. We can also add a "notch" to each box. For simple independent samples, notches offer an approximate guide to median differences. These teaching plots do not account for the PISA design, so their notches should not be used to claim a population difference.
+
+```{r}
+#| fig-alt: "Notched box plots compare science-PV1 distributions by immigration category. Notches are approximate median guides under ordinary sampling assumptions."
+# I'm also adding the chapter titles and remove the legend as before
+df_pisa %>% 
+  ggplot(aes(x=immig, y=science_example, fill=immig)) +
+  geom_boxplot (notch=TRUE, alpha=0.7) +
+  labs(title = "Mean Science Performance by Immigration Status",
+       x="Immigration Status", 
+       y="Science teaching value (PV1)") +
+  theme(legend.position="none")
+
+```
+
+Notches provide an approximate visual guide to median uncertainty under simple sampling assumptions. They do not replace a direct contrast, and these unweighted single-PV plots do not provide PISA population inference.
+
+#### Side-by-side Violin Plots
+
+Violin plots are similar to box plots and kernel density plots, but it is mirrored (symmetrical) and rotate 90 degrees from the density plot. We can use **geom_violin()** to create one:
+
+```{r}
+#| fig-alt: "Violin plots compare smoothed science-PV1 distribution shapes across immigration categories."
+df_pisa %>% 
+  ggplot(aes(x=immig, y=science_example, fill=immig)) +
+  geom_violin()
+
+```
+
+You can also surround a box plot with a violin plot to provide maximum information:
+
+```{r}
+#| fig-alt: "A violin and a notched box plot are overlaid for each immigration category to show density shape alongside quartiles."
+# I'm picking three color manually
+mycolor <- c("skyblue", "yellow", "pink")
+
+# Produce a boxplot surrounded by a violin plot
+df_pisa %>% 
+  ggplot(aes(x=immig, y=science_example)) +
+  geom_violin(fill="azure1") +
+  geom_boxplot(fill=mycolor, alpha=0.7, notch=TRUE, outlier.color="black")
+
+```
+
+Again, for every plot, you can save it at any stage into an object, and add/adjust stuff later by calling this object. For example, I'll save the above graph in an object called "plot_violin":
+
+```{r}
+plot_violin<- df_pisa %>% 
+  ggplot(aes(x=immig, y=science_example)) +
+  geom_violin(fill="azure1") +
+  geom_boxplot(fill=mycolor, alpha=0.7, notch=TRUE, outlier.color="black")
+
+```
+
+And I'll edit the axis titles later by simply calling plot_violin and add labs() options:
+
+```{r}
+#| fig-alt: "The saved violin-and-box figure is displayed with revised title and axis labels, illustrating editing a stored plot."
+plot_violin +
+   labs(title = "Science Performance by Immigration Status",
+        x="Immigration Status", 
+        y="Science teaching value (PV1)") +
+  theme(legend.position="none")
+
+
+```
+
+##### Exercise 6
+
+Create a grouped box plot, overlapped by a violin plot, showing the distribution of student family socio-economic status (escs) by country. 
+
+```{r}
+#| eval: false
+
+```
+
+#### Ridgeline Plots
+
+Additionally, **ridgeline plots** are similar to kernal density plots, but takes less room. We can use **geom_density_ridges()** from the **ggridges** package to make one:
+
+```{r}
+#| fig-alt: "Vertically offset density ridges compare science-PV1 distributions across immigration categories."
+df_pisa %>% 
+  ggplot(aes(x=science_example, y=immig, fill=immig)) +
+  geom_density_ridges(alpha=0.6) +
+  theme_ridges() +
+  labs(x="Science teaching value (PV1)",
+       y="Immigration Status") +
+  theme(legend.position="none")
+
+```
+
+##### Exercise 7
+
+Create a ridgeline plot showing the distribution of math score by country. What do you see?
+
+```{r}
+#| eval: false
+
+```
+
+## Subplots for Three Variables
+
+What if there is a third variable? For example, what if we want to visualize the correlation between student ESCS and science performance by country? There are ways to create 3-dimensional plots, but in most cases they are very confusing and I do not recommend those fancy stuff. Instead, a good practice is to create multiple **subplots** by groups. In ggplot, we simply add the **facet_wrap()** function to the plot.
+
+```{r}
+#| fig-alt: "Colored country point clouds and fitted lines share the ESCS and science-PV1 axes, illustrating the overlap that faceting can reduce."
+
+# Create a scatter plot first
+p_scatter<- df_pisa %>% 
+  ggplot(aes(x=escs, y=science_example, color=cnt)) +
+  geom_point(alpha=0.4) +
+  geom_smooth(method="lm", color="black") +
+  labs(x="Family ESCS", 
+       y="Science teaching value (PV1)",
+       title="Science Performance by Family ESCS") +
+  theme(legend.position="none")
+
+# Display it
+p_scatter
+```
+
+Although the dots are in different colors for each country, they overlap too much. Now let's split the graph by country using facet_wrap():
+
+```{r}
+#| fig-alt: "Separate country panels display ESCS and science-PV1 point clouds with fitted lines in a single row."
+p_scatter + facet_wrap(~cnt, nrow=1)  # split into subplots, indicate by which variable, and how you want to arrange the subplots. Here I'm putting three subplots in one row. 
+
+```
+You can arrange the subplots by specifying the number of rows and/or columns:
+```{r}
+#| fig-alt: "The country-specific ESCS and science-PV1 panels are rearranged into two rows without changing their plotted data."
+p_scatter + facet_wrap(~cnt, nrow=2) 
+```
+
+Similarly, we can create the previous box plot by country:
+
+```{r}
+#| fig-alt: "Within each country panel, immigration-category box plots compare the science-PV1 distributions."
+df_pisa %>% 
+  ggplot(aes(x=immig, y=science_example, fill=immig)) +
+  geom_boxplot(outlier.color="red", alpha=0.6) +
+  theme(axis.text.x=element_blank(),
+        axis.ticks = element_blank(),
+        axis.title.x=element_blank()) + 
+  # I'm removing the x axis labels and titles since this information can be found in the legend
+  labs(y="Science teaching value (PV1)", fill="Immigration Status") +
+  facet_wrap(~cnt, nrow=1) # subplots by country
+
+```
+
+Or plot the previous kernel density plots by gender:
+
+```{r}
+#| fig-alt: "Separate recorded-gender panels compare science-PV1 density curves for the three immigration categories."
+# Let's save this plot into an object for later use.
+plot_final<- df_pisa %>% 
+  ggplot(aes(x=science_example, fill=immig)) +
+  geom_density(alpha=0.4) +  
+  # make the density plots half-transparent
+  labs(x="Science teaching value (PV1)",
+       y="Density",
+       title = "Science Performance by Immigration Status and Gender",
+       fill="Immigration Status") +
+  facet_wrap(~gender, ncol=1) 
+# subplots by gender, put in one column
+
+# display it
+plot_final
+```
+
+Graphs can tell us very rich stories as long as you have a clear plan! 
+
+## Save Plots
+
+In Quarto, the plots will be embedded in the output html or pdf files. If you want to save the plots as separate graphs, you can use the **ggsave()** function to save the most recently produced plot:
+
+```{r}
+#| eval: false
+ggsave("outputs/density_plot.png")
+
+```
+
+R will automatically save the plot in what it thinks is the best size and ratio. You can change the file extension as you like, and you can specify the file sizes as you like:
+
+```{r}
+#| eval: false
+ggsave("outputs/density_plot_2.pdf", 
+       width=10, height=10,  # specify file size/ratio
+       unit="in") # specify the unit. Here the graph is 10 x 10 in inches
+
+```
+
+You can also specify the object name of your plot when saving:
+
+```{r}
+#| eval: false
+ggsave(plot=plot_final, "outputs/my_plot.png", width=6, height=8, units="in")
+```
+
+## A Quick Summary
+
+- **ggplot()**: basic settings of the plot. Specify the dataframe; use **aes()** within **ggplot()** to point to the variables at interest.
+- **geom_point()**: for scatter plots;
+- **geom_smooth()**: to add fit lines to scatter plots;
+- **geom_density()**: for kernel density plots;
+- Other **geom()** functions with straightforward names: **geom_boxplot()**, **geom_violin()**, **geom_bar()**, **geom_histogram()**... ...
+- **facet_wrap()**: to create subplots by a categorical variable. 
+- **labs()**: to add and edit plot title, axis title/label, and legend title.
+- **theme()**: more advanced settings, e.g. to move legend position or turn off legend. 
+- **ggsave()**: to save the plots as separate graph files. 
+
+## Final Exercise
+
+Check the distribution of science performance score by gender and country. Pick a plot type that fits this need (it could have subplots!). Save your plot into a png file. Interpret your graph: what do you find?

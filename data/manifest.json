@@ -1,0 +1,74 @@
+[
+  {
+    "source": "OECD PISA 2015; selected teaching extract",
+    "file": "data/pisa/pisa-2015-selected.csv",
+    "sha256": "a349c21a2cf7a91702b38b6d5d5b7125b821df03cd5eb1cf7284b2cfc1142a44",
+    "note": "Fixed teaching extract; file contents are identified by the SHA-256 checksum."
+  },
+  {
+    "source": "OECD PISA 2015; selected teaching extract",
+    "file": "data/pisa/pisa-schools.csv",
+    "sha256": "dd0ca5e4dae7536045c38805a792de7f42e48d26f85653b7c63f4f9821b2e592",
+    "note": "Fixed teaching extract; file contents are identified by the SHA-256 checksum."
+  },
+  {
+    "source": "OECD PISA 2015; selected teaching extract",
+    "file": "data/pisa/pisa-types.csv",
+    "sha256": "5cf92e345d39b79744f77be4f6f93a05d55ea6832439efad56a32debf26faaf0",
+    "note": "Fixed teaching extract; file contents are identified by the SHA-256 checksum."
+  },
+  {
+    "source": "Stanford Education Data Archive, version 3.0",
+    "file": "data/seda/seda-county-v3.dta",
+    "sha256": "adefd16728f81c208a645461ec07509188dbf792dae63039256de44d607a23c2",
+    "note": "Fixed county teaching input. Obtain authorized data through Stanford and retain the stated version for reproducibility."
+  },
+  {
+    "source": "Stanford Education Data Archive, version 4.0",
+    "file": "data/seda/seda-covariates-v4.dta",
+    "sha256": "cb753d586f118959d0bb263a3909ba3f6068b5ff22de25b1d55747afcaf341ae",
+    "note": "Fixed county teaching input. Obtain authorized data through Stanford and retain the stated version for reproducibility."
+  },
+  {
+    "source": "Stanford Education Data Archive, version 4.0",
+    "file": "data/seda/seda-performance-v4.dta",
+    "sha256": "2ab59c02be82c2317e86ca980e882ae5e85a5cea9429017b8393944d56edf684",
+    "note": "Fixed county teaching input. Obtain authorized data through Stanford and retain the stated version for reproducibility."
+  },
+  {
+    "source": "World Bank, World Development Indicators; 2000-2018 teaching panel",
+    "file": "data/wdi/country-panel-2000-2018.csv",
+    "sha256": "8044c1c13149e6acfb90054be9209872e2be2993c72a7f393c9d287214dc8167",
+    "note": "Fixed country-year snapshot with renamed indicator columns. CC BY 4.0; retain World Bank source credit. Original download date not recorded."
+  },
+  {
+    "source": "OECD PISA 2015; selected teaching extract",
+    "file": "data/pisa/pisa-belonging.csv",
+    "sha256": "630c5953c1db8296a53c5e1e5b991a9531971f6824200624933f951656bf4072",
+    "note": "Prepared categorical teaching outcomes. The supplied binary column codes the 169 missing four-level responses as 0; the chapter reconstructs it with missingness preserved. The file does not identify an original questionnaire item or validated belonging scale."
+  },
+  {
+    "source": "OECD PISA 2015; selected teaching extract",
+    "file": "data/pisa/pisa-visualization.csv",
+    "sha256": "4dd88a0b7d1d95d963f6c058c2551d4eee1d255934d2ff18a7889551b3980d8b",
+    "note": "CSV row index omitted. math_example and science_example contain PV1 from the selected student source, matched by unique student ID. These columns support model demonstrations and are not observed individual test scores."
+  },
+  {
+    "source": "OECD PISA 2015; selected teaching extract",
+    "file": "data/pisa/pisa-testing.csv",
+    "sha256": "ca3ee40078b9282ebfc0b5ff3924d8b8375635b50b23f6cab71fed8dfbac00ac",
+    "note": "CSV row index omitted. math_example and science_example contain PV1 from the selected student source, matched by unique student ID. These columns support model demonstrations and are not observed individual test scores."
+  },
+  {
+    "source": "OECD PISA 2015; selected teaching extract",
+    "file": "data/pisa/pisa-models.csv",
+    "sha256": "f1742e59ffce4bf679ba2c145e270cd046fe884f81e8f176877869227933dfac",
+    "note": "CSV row index omitted. math_example and science_example contain PV1 from the selected student source, matched by unique student ID. These columns support model demonstrations and are not observed individual test scores."
+  },
+  {
+    "source": "OECD PISA 2015; selected teaching extract",
+    "file": "data/pisa/pisa-model-plots.csv",
+    "sha256": "3b26d0a7fc66445d605f59d4ac8e714ae9911f624f4961bf7782d6ccdc8df0e9",
+    "note": "CSV row index omitted. math_example and science_example contain PV1 from the selected student source, matched by unique student ID. These columns support model demonstrations and are not observed individual test scores."
+  }
+]

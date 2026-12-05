@@ -1,0 +1,97 @@
+# Getting Started {#sec-getting-started}
+
+The aim of the setup is simple: give your code, data, and writing a stable home so that you can return to the project and reproduce what you did.
+
+## Learning objectives
+
+- Open an RStudio project and distinguish Console commands from Terminal commands.
+- Use project-relative paths and explain the data access requirements.
+- Render a document and diagnose a missing package, file, or object.
+
+## Install the tools
+
+Install [R](https://cran.r-project.org/), [RStudio Desktop](https://docs.posit.co/ide/user/download.html), and [Quarto](https://quarto.org/docs/get-started/). R performs the analysis, RStudio provides an editor and console, and Quarto combines prose, code, and output.
+
+The [source repository](https://github.com/ranliupenn/education-data-book) contains the book files and the attributed World Bank snapshot. Download the source using **Code > Download ZIP**, extract it, and open `EducationDataBook.Rproj` in RStudio. The project folder becomes the starting point for relative file paths. You should see `_quarto.yml`, `chapters`, `data`, and `scripts` in that folder.
+
+Install the packages once by running this in the Console:
+
+```{r}
+#| eval: false
+source("scripts/install-packages.R")
+```
+
+Package installation can need an internet connection. The core book examples use local data snapshots and do not download fresh data while rendering.
+
+::: {.callout-note title="Data needed to run the examples"}
+The World Bank panel is included with the source files. PISA and SEDA exercises require authorized copies of the prepared teaching files listed in the [data guide](../appendices/data-guide.qmd); these extracts are not distributed with the book. Reading the online examples requires no data download. To run code locally, place each required file at its listed project-relative path. Commands that preview individual records can be run in your authorized local session; the website displays the code without those record previews.
+:::
+
+## Keep a project together
+
+| Location | Purpose |
+|---|---|
+| `chapters/` | Quarto source for each chapter. |
+| `appendices/` | Dataset documentation and additional analytical guidance. |
+| `data/` | Teaching data and their provenance manifest. Treat these files as inputs. |
+| `scripts/` | Package installation, data preparation, and project checks. |
+| `outputs/` | Tables and figures you export while practicing. |
+| `_book/` | Generated website. Edit the source files rather than these pages. |
+| `docs/software-versions.csv` | Package versions used for the worked examples. |
+
+A relative path such as `data/pisa/pisa-models.csv` works for everyone who has the same project structure. Avoid paths that contain one person's user name or Downloads folder.
+
+The book configuration runs chapter code from the project root. When running chunks interactively, use the project root as the working directory too. In RStudio, check `getwd()` before starting. For an individual chapter, this Console command sets the same root for interactive chunk execution:
+
+```{r}
+#| eval: false
+knitr::opts_knit$set(root.dir = getwd())
+```
+
+## Objects and functions
+
+Use an object to save a result, and a function to perform an operation:
+
+```{r}
+student_count <- 25
+sqrt(student_count)
+```
+
+`<-` assigns the value on its right to the name on its left. Parentheses contain the inputs to a function. R is case sensitive: `student_count` and `Student_Count` are different names.
+
+```{r}
+scores <- c(70, 82, 91, 77)
+mean(scores)
+length(scores)
+```
+
+A line beginning with `#` is a comment. Use comments to explain why a step is needed, especially when a recoding decision is not obvious.
+
+## Render the book
+
+To preview the book, run this in the RStudio Terminal, not the R Console:
+
+```bash
+quarto preview
+```
+
+To rebuild the HTML edition:
+
+```bash
+quarto render
+```
+
+`freeze: auto` reuses computational results for unchanged chapters during a whole-book render. It does not monitor changes in data or package versions. After changing data, run `Rscript scripts/render-book.R --fresh` from the Terminal to force a full computation. The same script without `--fresh` keeps the ordinary incremental behavior.
+
+## When something goes wrong
+
+Read the first error message. A missing package, a misspelled variable, and a missing data file require different fixes.
+
+- If a package is missing, install it once and rerun the chapter from its setup.
+- If a file is missing, check the project directory and the relative path.
+- If an object is missing, run the worked-example chunks above it. Start from a fresh R session to check that the chapter is self-contained.
+- If a table or plot looks unexpected, inspect variable classes and factor levels before changing the model.
+
+## Practice
+
+Create a vector of five numbers, calculate its mean, and save the result in an object. Then explain the difference between writing a command in the Console and putting it in a Quarto code chunk. Finally, locate the PISA student file using its relative path without changing the working directory.

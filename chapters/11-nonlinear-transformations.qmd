@@ -1,0 +1,152 @@
+# Nonlinear Transformations {#sec-nonlinear}
+
+A straight line may not describe an association well. Polynomial terms and logarithms let a model represent different shapes, but they also change the meaning of its coefficients. This chapter develops the nonlinear-transformation lab using county-level SEDA data.
+
+## Learning objectives
+
+- Interpret polynomial slopes at specified predictor values.
+- Distinguish relative percentages from percentage-point changes.
+- Compare transformations on a common sample and identify extrapolation.
+
+## Set up and inspect the units
+
+```{r}
+library(dplyr)
+library(tidyr)
+library(haven)
+library(ggplot2)
+library(broom)
+
+covariates <- read_dta("data/seda/seda-covariates-v4.dta") %>%
+  select(county = sedacounty, ba_share = baplusavgall,
+         urban_share = urban, log_median_income = lninc50avgall,
+         unemployment = unempavgall, white_share = perwht)
+
+performance <- read_dta("data/seda/seda-performance-v4.dta") %>%
+  filter(subgroup == "all") %>%
+  select(county = sedacounty, performance = cs_mn_avg_ol)
+
+stopifnot(!anyDuplicated(covariates$county))
+county <- left_join(performance, covariates, by = "county",
+                    relationship = "many-to-one")
+
+summary(county$ba_share)
+```
+
+In this snapshot, `ba_share` is a proportion. Multiplying by 100 creates a percentage so that a one-unit difference means one percentage point. `lninc50avgall` is already logged in the source; its name should not be interpreted as untransformed median income. The performance outcome is a county-level SEDA measure. Consult the source documentation for its scale and coverage.
+
+Use the same analytical sample for the model comparisons below. Restricting to positive BA shares allows the logarithmic specification, but it is a sample choice that should be reported.
+
+```{r}
+analysis <- county %>%
+  filter(!is.na(performance), !is.na(ba_share), ba_share > 0) %>%
+  mutate(ba_pct = 100 * ba_share)
+
+stopifnot(all(analysis$ba_share <= 1))
+tibble(counties_before = nrow(county), counties_used = nrow(analysis))
+```
+
+## Begin with a plot and a linear model
+
+```{r}
+#| fig-alt: "An anonymous county-level point cloud compares BA attainment percentage with the SEDA performance measure, with a fitted linear association."
+linear <- lm(performance ~ ba_pct, data = analysis)
+tidy(linear, conf.int = TRUE)
+
+analysis %>%
+  ggplot(aes(ba_pct, performance)) +
+  geom_point(alpha = 0.35, color = "#236a71") +
+  geom_smooth(method = "lm", formula = y ~ x) +
+  labs(x = "Residents with a BA or higher (%)",
+       y = "County SEDA performance measure") +
+  theme_minimal()
+```
+
+The slope is the fitted county performance difference associated with one percentage point of BA attainment. It is a county-level association, not an individual student's expected gain from a parent earning a degree.
+
+## Quadratic and cubic terms
+
+```{r}
+quadratic <- lm(performance ~ ba_pct + I(ba_pct^2), data = analysis)
+cubic <- lm(performance ~ poly(ba_pct, 3, raw = TRUE), data = analysis)
+
+tidy(quadratic, conf.int = TRUE)
+```
+
+`I()` asks R to treat the squared term as arithmetic. `poly(..., raw = TRUE)` includes ordinary powers of the predictor. For a quadratic model, the fitted slope at x is `b1 + 2 * b2 * x`. The coefficient of the linear term alone is not a constant slope across the predictor's range.
+
+```{r}
+#| fig-alt: "Labeled linear, quadratic, cubic, and logarithmic specification curves compare fitted county performance across the observed BA-attainment range."
+grid <- tibble(ba_pct = seq(min(analysis$ba_pct), max(analysis$ba_pct), length.out = 150))
+grid <- grid %>%
+  mutate(linear = predict(linear, newdata = grid),
+         quadratic = predict(quadratic, newdata = grid),
+         cubic = predict(cubic, newdata = grid))
+
+grid %>%
+  pivot_longer(-ba_pct, names_to = "model", values_to = "prediction") %>%
+  ggplot(aes(ba_pct, prediction, color = model)) +
+  geom_line(linewidth = 0.8) +
+  labs(x = "Residents with a BA or higher (%)",
+       y = "Fitted county performance", color = "Specification") +
+  theme_minimal()
+```
+
+The ordered grid prevents lines from jumping between unsorted observations. Inspect the ends of the observed range: higher-order polynomials can have unstable shapes near boundaries and beyond the data.
+
+## A logarithmic predictor
+
+```{r}
+log_predictor <- lm(performance ~ log(ba_pct), data = analysis)
+tidy(log_predictor, conf.int = TRUE)
+```
+
+R's `log()` uses the natural logarithm by default. If the slope for log(X) is b, a 1 percent relative increase in X is associated with an exact fitted change of `b * log(1.01)`, approximately `b / 100`, in Y. An increase from 30 percent to 30.3 percent BA attainment is a 1 percent relative increase; an increase from 30 percent to 31 percent is one percentage point.
+
+Changing the logarithm's base rescales its coefficient. With an intercept and an otherwise equivalent model, the fitted values can remain the same, but the numerical slope and its interpretation change.
+
+## Compare specifications on the same sample
+
+```{r}
+models <- list(Linear = linear, Quadratic = quadratic,
+               Cubic = cubic, Log = log_predictor)
+
+bind_rows(lapply(names(models), function(name) {
+  glance(models[[name]]) %>% mutate(model = name)
+})) %>%
+  select(model, nobs, r.squared, adj.r.squared, AIC, BIC, sigma)
+```
+
+A more flexible model often fits the observed sample better. AIC and BIC penalize complexity, but no single fit statistic determines the substantive specification. Consider the expected shape, diagnostics, the model's purpose, and how it behaves over the observed range.
+
+::: {.callout-tip title="Practice"}
+Create a second figure that includes the observations and overlays linear and quadratic predictions. Explain the slope at the 25th and 75th percentiles of BA attainment. Check whether your interpretation stays within the data's observed range.
+:::
+
+## A logarithmic outcome
+
+Now reverse the question and model the log of county BA attainment using the performance measure. This is another county association, not a claim that test scores determine adult attainment.
+
+```{r}
+log_outcome <- lm(log(ba_pct) ~ performance, data = analysis)
+b <- coef(log_outcome)["performance"]
+tibble(log_slope = b, exact_percent_difference = 100 * (exp(b) - 1))
+```
+
+With a log outcome, the exact relative difference associated with a one-unit predictor difference is `100 * (exp(b) - 1)` percent. The approximation `100 * b` is only close for small b; do not use it mechanically for a large coefficient. A relative percentage change is different from a percentage-point change.
+
+Exponentiating a fitted log outcome gives a fitted geometric mean on the original scale, not generally its arithmetic conditional mean. Estimating the latter needs additional retransformation assumptions or corrections.
+
+## Scenario predictions within the observed data
+
+```{r}
+scenarios <- tibble(ba_pct = as.numeric(quantile(analysis$ba_pct, c(.25, .75))))
+scenarios$predicted_performance <- predict(quadratic, newdata = scenarios)
+scenarios
+```
+
+These predictions describe the fitted curve at two observed-range values. They are not estimates of what would happen if a policy changed educational attainment. Avoid scenarios far outside the observed support, and distinguish model-based comparisons from causal interventions.
+
+## A project task
+
+Choose a continuous relationship in an education dataset, inspect its distribution, and justify a linear and one nonlinear specification. Compare them on the same sample. Provide a figure, an interpretation in original units, and a discussion of the limits of extrapolation.

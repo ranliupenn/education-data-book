@@ -1,0 +1,58 @@
+# Data Guide {#sec-data-guide}
+
+The examples use fixed teaching extracts so results can be reproduced from the same inputs. `data/manifest.json` records filenames, SHA-256 checksums, sources, and preparation details.
+
+## Access and file locations
+
+The World Bank panel is included with the source repository under CC BY 4.0. PISA and SEDA examples require authorized local copies of the prepared files below; these extracts are not distributed with the book. See the [data access instructions](../data/README.md) for provider links and reuse conditions. Downloading a full provider dataset alone does not reproduce every selection and recoding used in the teaching extracts.
+
+Save each required input at its listed project-relative path. You can read the online code and generated results without downloading data.
+
+| File under `data/` | Observation unit and purpose |
+|---|---|
+| `pisa/pisa-2015-selected.csv` | PISA 2015 students from Finland, Japan, and the United States, with selected questionnaire variables and all ten plausible values per domain. Used for import, selection, and transformation. |
+| `pisa/pisa-schools.csv` | Selected school characteristics, keyed by `cntschid`. Used for joining. |
+| `pisa/pisa-types.csv` | Student extract for practicing variable classes, labels, and missingness. |
+| `pisa/pisa-visualization.csv` | Student extract with labeled categories and one example plausible value per domain. |
+| `pisa/pisa-testing.csv` | Testing extract retaining numerical gender codes for the recoding example. |
+| `pisa/pisa-models.csv` | Modeling extract with labeled categories and one example plausible value per domain. Shared by regression, interactions, and the introductory group fixed-effects example. |
+| `pisa/pisa-model-plots.csv` | Extract for model visualization. |
+| `pisa/pisa-belonging.csv` | Categorical teaching outcomes. The chapter constructs a binary outcome with missing responses preserved; definitions appear below. |
+| `seda/seda-county-v3.dta` | SEDA 3.0 county file used to demonstrate Stata import and variable labels. |
+| `seda/seda-covariates-v4.dta` and `seda/seda-performance-v4.dta` | SEDA 4.0 county covariate and performance files for nonlinear modeling. |
+| `wdi/country-panel-2000-2018.csv` | Country-year teaching snapshot with GDP per capita and primary-enrollment gender parity. Its original download date was not recorded. |
+
+## Selected variable definitions
+
+- `cnt`, `cntschid`, `cntstuid`: country, school, and student identifiers in the selected PISA files. Check the key scope before joining other files.
+- `escs`: the PISA index of economic, social, and cultural status. Zero is a scale reference point, not a poverty threshold.
+- `joyscie`, `instscie`, `scieeff`: questionnaire indices for enjoyment, instrumental motivation, and self-efficacy in science. Consult the PISA 2015 documentation for construction and comparability.
+- `math_example`, `science_example`: first plausible values used for coding demonstrations. A research analysis uses the relevant plausible values and survey design to estimate population statistics.
+- `belong_binary`, `belong_4level`: prepared outcomes used to practice categorical models, with the coding described below.
+
+## Belonging outcome definitions {#sec-belonging-coding}
+
+The categorical-model file has 5,712 student rows and six columns. `belong_4level` uses codes 1 through 4 to represent increasing belonging in the teaching example. The file does not identify an original questionnaire item or establish a validated scale, so the model uses generic labels from `Level-1` to `Level-4`. Use an explicitly documented source measure when studying school belonging substantively.
+
+The supplied binary column agrees with the level-1/2 versus level-3/4 split for observed responses, but also assigns 0 to missing four-level responses. The chapter retains that column as `belong_binary_course` and constructs `belong_binary` with missingness preserved:
+
+| Supplied `belong_4level` | Rows | Supplied binary | Binary used in the chapter |
+|---|---:|---:|---:|
+| 1 | 328 | 0 | 0 |
+| 2 | 1,101 | 0 | 0 |
+| 3 | 3,054 | 1 | 1 |
+| 4 | 1,060 | 1 | 1 |
+| Missing | 169 | 0 | Missing |
+
+The chapter uses `case_when()` to implement this mapping and `ordered()` to specify the four-level outcome's order. Its binary and ordinal examples use the same 5,339 complete cases for the outcome, ESCS, age, gender code, and immigration category. Counts describe the teaching file, not population estimates.
+
+For a research measure, consult the original [PISA 2015 questionnaire and codebook](https://www.oecd.org/en/data/datasets/pisa-2015-database.html), document the response labels and special missing codes, and check recoding against source records. Do not infer agreement labels from a numeric direction alone or join files by row position.
+
+## Official starting points
+
+- [OECD PISA data](https://www.oecd.org/en/about/programmes/pisa/pisa-data.html)
+- [Stanford Education Data Archive](https://edopportunity.org/opportunity/data/)
+- [World Bank indicators](https://data.worldbank.org/indicator)
+- [College Scorecard data](https://catalog.data.gov/dataset/college-scorecard)
+
+Follow each provider's access, attribution, and reuse requirements. Record the dataset release and your access date when obtaining data for your own project.

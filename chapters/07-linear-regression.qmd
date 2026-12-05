@@ -1,0 +1,321 @@
+# Linear Regression {#sec-linear-regression}
+
+Fit and interpret linear models, compare specifications, and inspect model diagnostics.
+
+::: {.callout-note title="What these examples estimate"}
+These prepared PISA extracts support practice with R. The score examples use a single plausible value, not an observed individual test score. The ordinary tests and models below do not account for survey weights, school clustering, or plausible-value uncertainty. Their p values and intervals demonstrate model output, and should not be reported as PISA population results. See the [PISA analysis guide](../appendices/pisa-analysis.qmd) for the research workflow.
+:::
+
+## Learning objectives
+
+- Interpret numerical slopes and categorical reference-group comparisons.
+- Compare specifications using a documented common sample.
+- Use diagnostics without treating a plot or fit statistic as proof of validity.
+
+## Set up
+
+Here are the packages we will use in this chapter:
+
+```{r}
+library(tidyverse)
+library(kableExtra)
+library(ggpubr)
+library(broom)
+library(gtsummary)
+library(stargazer)
+library(jtools)
+library(huxtable)
+library(sjPlot)
+```
+
+And we will continue to use the PISA data:
+
+```{r}
+#| message: false
+df_pisa <- read_csv("data/pisa/pisa-models.csv", 
+                    col_types = cols(
+                      cnt = col_factor(),
+                      gender = col_factor(), 
+                      immig = col_factor(),
+                      age = col_double())
+                    ) 
+
+```
+
+
+## Simple Linear Regression Model
+
+Linear regression model is the most common and basic statistical models. Though it sometimes seems too simple, it is actually the basis for many advanced models. It is thus very important to have a good understanding of linear regression model before we move to other types of statistical models. 
+
+### Numerical IV
+
+Let's start with the a simple bivariate question that we have been examining repeatedly in previous chapters: what is the relationship between student family economic, social, cultural status (ESCS) and science performance? 
+
+We assume a linear relationship between ESCS and science performance:
+
+$$ Science Performance = a + b * ESCS + \epsilon $$
+Here "a" is the intercept, "b" is the coefficient of ESCS, and $\epsilon$ is an error term, which captures the difference between the expected value of the dependent variable according to the model and the actual observed value. In most cases, we focus on estimating b, the coefficient.
+
+To build a linear regression models, we use the **lm()** function and store the model in an object. I name it "model1".
+
+```{r}
+model1 <- lm(science_example ~ escs, data=df_pisa)
+```
+
+For an initial look at the model results, we use **summary()**:
+
+```{r}
+summary(model1)
+```
+
+In this output, we pay most attention to the "estimate" column, which shows the estimated coefficients for our independent variable, escs. We also look at the last column, pr(>|t|), which is actually the p-value. The significance level is already marked on the output with starts. 
+
+What does the results tell us? We can replace a and b with the estimated numbers here (Note that I'm using the LaTeX language to add equations):
+
+$$ \widehat{Science} = a + b \times ESCS $$
+In the current teaching extract, the fitted intercept is `r round(coef(model1)[1], 2)` and the ESCS coefficient is `r round(coef(model1)["escs"], 2)`. The slope describes a difference in the fitted outcome associated with a one-unit ESCS difference.
+
+We also want to check the p-value of b, the coefficient of ESCS. Compare its current value with a prespecified alpha and read it alongside the slope and interval. This is an association in the teaching extract, and the ordinary-model p value does not account for the PISA design.
+
+If we want to get the confidence intervals of these estimates, we can use **confint()**:
+
+```{r}
+confint(model1)
+```
+
+The printed interval is the ordinary-model confidence interval. Interpret it under the assumptions of the demonstration model; it does not incorporate the PISA sampling design or plausible-value uncertainty.
+
+#### Exercise 1
+
+Build a linear regression model to predict student joy in learning science (joyscie) with family ESCS. Save this model in an object called model_ex1. Look at model results. What do you learn? Does it make sense to you?
+
+### Categorical IV
+
+What if our independent variable is categorical? Let's put gender into the model as an IV as see how R handles it:
+
+```{r}
+model2<- lm(science_example ~ gender, data=df_pisa)
+summary(model2)
+```
+
+R uses the first factor level as the reference group. Each displayed coefficient compares a category with that reference group. Check the printed coefficient names before interpreting the sign.
+
+What if your categorical variable has more than two categories? Let's see how R handles immigration groups:
+
+```{r}
+model3<- lm(science_example ~ immig, data=df_pisa)
+summary(model3)
+```
+
+The immigrant-status model displays each non-reference category relative to the reference category. Read the estimates from the regenerated output, rather than transferring values from another sample.
+
+#### Specify the Reference Group for Categorical IV
+
+You can see that the choice of reference group is quite important when categorical variables are included as independent variables. What if I want to change the reference group? You can manually specify the reference group using the **relevel()** function: 
+
+```{r}
+df_pisa$immig<- relevel(df_pisa$immig, ref="First-Generation")
+lm(science_example~immig, df_pisa) %>% summary()
+```
+
+#### Exercise 2
+
+Build a model to predict student math performance (math_example) with country. Use USA as the reference category. What do you find?
+
+The worked examples below explicitly set the reference category, so their execution does not depend on completing the exercise.
+
+```{r}
+df_pisa$cnt <- relevel(df_pisa$cnt, ref = "USA")
+``` 
+
+## Multiple Regression Models
+
+Now let's add more independent variables to the right side of the equation. We are still interested in examining the same outcome, student science performance, but we would like to control for student age, gender, immigration status, and country.
+
+In **lm()**, you can add as many independent variables as you like:
+
+```{r}
+model4 <- lm(science_example ~ escs + age + gender + immig + cnt, data=df_pisa)
+summary(model4)
+```
+
+
+In the multiple regression output, the intercept refers to zero-valued numerical predictors and the reference categories of factors. This combination may fall outside the observed data, so it need not be substantively meaningful. Interpret numerical slopes in their original measurement units.
+
+Each coefficient describes an adjusted association, conditional on the other predictors in this model. Adding controls does not, by itself, establish causality.
+
+Can you interpret the other coefficients in this model?
+
+
+### Exercise 3
+
+Build a model to predict student instrumental motivation (instscie) with selected variables from the dataset - choose variables that you think are relevant. Save the model in an object called model_ex3. Look at the results using summary() and see if you can explain them.
+
+## Making Regression Tables 
+
+We have learned how to **read** regression tables in journal articles. Most regression tables include information for multiple models - each column is a model, each row is a variables. How can we make this kind of tables?
+
+There are several packages that can help us to do that. A popular option to make tables in LaTeX format is **stargazer** - from the name you can probably understand its purpose. If you are doing this for quickly comparing models, there is an easier function, **export_summs()** from the [**jtools** package](https://jtools.jacob-long.com/articles/summ.html).
+
+### export_summs() from jtools
+
+I'll build three regression models first:
+
+```{r}
+df_pisa$cnt<- relevel(df_pisa$cnt, ref="USA") # I'll first make sure the cnt reference group is changed to USA
+
+comparison_vars <- c("science_example", "escs", "age", "gender", "immig",
+                     "cnt", "joyscie", "instscie", "scieeff")
+df_lm <- df_pisa %>% drop_na(all_of(comparison_vars))
+tibble(rows_before = nrow(df_pisa), comparison_rows = nrow(df_lm))
+
+model1 <- lm(science_example ~ escs, data=df_lm)
+model2 <- lm(science_example ~ escs + age + gender + immig + cnt, data=df_lm)
+model3 <- lm(science_example ~ escs + age + gender + immig + cnt + joyscie + instscie + scieeff, data=df_lm)
+```
+
+Now I'll put them in the same regression model using **export_summs()**:
+
+```{r}
+export_summs(model1, model2, model3)
+```
+The examples retain the original coefficient units. To compare rescaled coefficients, define the transformation explicitly as shown in the [model visualization chapter](12-model-visualization.qmd). You can change labels using `coefs = c()`. You can also save the table into a separate file to make further edits manually. Let's add these additional settings to the table:
+
+```{r}
+#| eval: false
+export_summs(model1, model2, model3, digits=2, scale=FALSE,
+              coefs=c("Family ESCS" = "escs",
+                     "Age" = "age",
+                     "Boy (Reference=Girl)" = "genderBoy",
+                     "Native (Reference=First Generation)" = "immigNative",
+                     "Second-Generation (Reference=First Generation)" = "immigSecond-Generation",
+                     "JPN (Reference=USA)"="cntJPN",
+                     "FIN (Reference=USA)"="cntFIN",
+                     "Joy in Learning Science"="joyscie",
+                     "Motivation in Science"="instscie",
+                     "Science Efficacy"="scieeff"),
+             to.file="html", # you can also choose "docx", "PDF", "HTML", or "xlsx"
+             file.name="outputs/regression_table.html")
+```
+
+
+This regression table will be saved into a html file. 
+
+For more setting options, please check the [help page of export_summs](https://jtools.jacob-long.com/reference/export_summs.html).
+
+#### Exercise 4
+
+Build three different regression models predicting student instrumental motivation to learn science (instscie) and put them into one regression table using export_summs(). Check the options and make edits as you like. What do you find from these models? 
+
+### Optional: Other Packages for Regression Tables
+
+The **stargazer** package can produce text, HTML, and LaTeX regression tables. You can find more options about **stargazer()** by looking into its help document (type "?stargazer"), or consult the [package documentation](https://cran.r-project.org/package=stargazer).
+
+Another useful function is **tbl_regression()** from the **gtsummary** package. It produce very nice tables for one model at a time. We can then use **tbl_merge()** to put all models in one large regression table. You can check the [official website](https://www.danieldsjoberg.com/gtsummary/reference/tbl_regression.html) for examples. I find this approach less flexible though.
+
+## Model Evaluation and Diagnosis
+
+### Goodness-of-Fit Tests
+
+We next want to evaluate to what extent our model fits the data. This is sometimes called a **goodness-of-fit** test. There are many different ways to assess the model, the most common ones include:
+
+- Residual standard error (RSE), in outcome units; interpret relative to the outcome distribution and model purpose.
+- R squared ($R^2$), describing in-sample explained variation; it can rise when unnecessary predictors are added.
+- The F statistic and p value, testing the joint null that the non-intercept slopes are zero under the ordinary linear-model assumptions.
+- AIC and BIC, penalized likelihood criteria for comparing appropriate models fitted to the same response and observations; smaller values favor a specification within that comparison.
+
+These information is included in the summary outputs:
+```{r}
+summary(model1)
+```
+We can also use **glance()** to get model evaluation statistics:
+
+```{r}
+glance(model1) 
+```
+Here `sigma` is the **RSE**, estimating residual standard deviation under the model. It is not a direct distance from a known true relationship.
+
+The residual standard error summarizes residual variation in the units of the outcome. Compare it with the outcome distribution, rather than applying a universal cutoff.
+
+A ratio to the outcome mean is difficult to interpret for an assessment scale without a meaningful zero. Compare with the standard deviation of the outcome in the same estimation sample instead:
+
+```{r}
+sigma(model1) / sd(model.response(model.frame(model1)))
+```
+
+Read the ratio as a description of residual variation relative to outcome variation. Its usefulness depends on the question; it is not a universal pass-or-fail threshold.
+
+**R squared** is the proportion of outcome variation accounted for by the fitted model in this sample. Its magnitude is not a test of causality and does not by itself establish whether a model is useful. Read the regenerated value from the output.
+
+The **F statistic** tests the joint null that all non-intercept slopes are zero. For fixed degrees of freedom, larger F values give smaller p values. Rejecting this null does not show that any predictor is substantively important, that the model predicts well outside the sample, or that its associations are causal.
+
+**AIC** and **BIC** balance likelihood fit against complexity using different penalties. Compare models with a comparable likelihood, the same outcome scale, and the same observations. A lower criterion favors a model within that comparison; it does not establish that the model is true or appropriate for a causal question.
+
+### Assess Model Visually
+
+We can evaluate a model visually by applying the **plot()** function to a model. These plots are **residual plots**. Again, **residual** means the vertical distance between an observed data point and the predicted value from the model (i.e. the regression line in a regression model). Each data point has one residual value. They are positive if they are above the regression line and negative if they are below the regression line. 
+
+Now I'll explain each residual plot the **plot()** function will produce. `plot(model)` requests four default diagnostic plots, which may appear sequentially unless a multi-panel device is configured. Here we request each plot explicitly.
+
+#### Residuals vs Fitted Values Plot
+
+This plot checks two concerns. The first is the **linearity** assumption that the relationship between our DV and IV is linear. The second is the **homoskedasticity** assumption that the residuals have a constant variance. Look for a roughly horizontal smoother near zero and a reasonably similar spread across fitted values. Residuals need not be uniformly distributed. A visual pattern is a diagnostic prompt, not proof that all assumptions hold.
+
+A curved smoother can suggest an inadequate conditional-mean specification, and changing spread can suggest nonconstant variance. The x axis is the fitted value, not the observed outcome or any one predictor. Neither feature proves a particular remedy. Investigate the model, data, and design before choosing a nonlinear term or variance estimator.
+
+```{r}
+#| fig-alt: "Residuals are plotted against fitted science-PV1 values with a smoother, to inspect mean-shape and spread. No individual row labels are displayed."
+plot(model1, 1, id.n = 0)
+```
+
+#### Scale-Location Plot
+
+Similarly, this plot shows if residuals are spread equally along the ranges of the IV(s). Again we use this plot to check the **homoscedasticity** assumption, and we want to see a horizontal line with equally spread scatter points.
+
+```{r}
+#| fig-alt: "The square root of absolute standardized residuals is plotted against fitted values to inspect changing spread."
+plot(model1, 3, id.n = 0)
+```
+
+#### Normal Q-Q Plot
+
+This plot checks the distribution of our residuals against the theoretical normal distribution. The closer the points are to the diagonal line, the more we can say the residuals are normally distributed. Departures indicate discrepancies between the residual distribution and the normal reference, particularly in the tails. A Q-Q plot does not diagnose nonlinearity by itself. Normal errors support exact small-sample t and F reference distributions; normality is not required simply to compute least-squares coefficients.
+
+```{r}
+#| fig-alt: "Ordered standardized residuals are compared with theoretical normal quantiles. Tail departures concern residual distribution rather than directly testing linearity."
+plot(model1, 2, id.n = 0)
+```
+
+#### Cook's Distance Plot
+
+This plot helps us to find influential cases if any. Some influential cases may be outliers, but not all outliers are influential cases. Cases with high cook's distance scores can be influential, meaning that if we exclude those cases from the data, the regression results can become different. Large Cook's distances flag cases for investigation, rather than establishing that they should be removed. Row labels are suppressed in this public illustration.
+
+```{r}
+#| fig-alt: "Cook distances are plotted by anonymous row position as an influence diagnostic. Large distances flag cases for investigation, not automatic deletion."
+plot(model1, 4, id.n = 0)
+```
+
+#### Residuals vs Leverage Plot
+
+Leverage describes how unusual a case's predictor values are relative to the estimation sample. High leverage alone does not imply strong influence: influence also depends on the residual and the fitted model. Inspect the combination, verify data quality, and assess sensitivity before excluding a case.
+
+```{r}
+#| fig-alt: "Standardized residuals and leverage are displayed together with Cook-distance contours. High leverage alone does not establish strong influence."
+plot(model1, 5, id.n = 0)
+```
+
+We often use these plots to evaluate the models during our own analyses. They rarely appear in the published articles (sometimes in appendices), but it is still important to check them to make sure your model is in a good shape! 
+
+#### Optional Exercise
+
+Check the model goodness-of-fit statistics using glance(), and look at the residual plots of your model_ex1 using plot(). What do they tell you about your model?
+
+
+## A Quick Summary
+
+- **lm()**: to build and run linear regression models.
+- **summary()**: for a quick look at regression results and goodness-of-fit statistics.
+- **tidy()**: to get tider display of regression results. From the **broom** package.
+- **glance()**: to get tider display of goodness-of-fit statistics. From the **broom** package.
+- **export_summs()**: to get regression tables with multiple models. From the **jtools** package.
+- **stargazer()**: to get more advanced and flexible tables with multiple models. From the **stargazer** package.

@@ -1,0 +1,191 @@
+# Visualizing Regression Models {#sec-model-visualization}
+
+A coefficient plot and a prediction plot answer different questions. The first compares estimated slopes and their uncertainty. The second shows fitted outcomes for explicitly chosen predictor values. This chapter develops both approaches using the course's model-visualization lab.
+
+## Learning objectives
+
+- Compare coefficients in their original units and after a documented rescaling.
+- Use identical observations when comparing model specifications.
+- State the values held fixed in a conditional prediction plot.
+- Distinguish predicted levels, marginal slopes, and uncertainty about a fitted mean.
+
+::: {.callout-note title="Teaching values and inference"}
+`science_example` and `math_example` are first plausible values used for model demonstrations. They are not observed student test scores. The ordinary model intervals below omit PISA weights, school clustering, and combined plausible-value uncertainty. See the [PISA analysis guide](../appendices/pisa-analysis.qmd) before using a model for population research.
+:::
+
+## Set up and define the comparison sample
+
+```{r}
+library(dplyr)
+library(readr)
+library(tidyr)
+library(ggplot2)
+library(broom)
+library(jtools)
+library(sjPlot)
+
+students <- read_csv("data/pisa/pisa-model-plots.csv", show_col_types = FALSE) %>%
+  mutate(
+    gender = factor(gender, levels = c("Female", "Male")),
+    immig = factor(immig, levels = c("Native", "Second-Generation", "First-Generation")),
+    cnt = relevel(factor(cnt), ref = "USA")
+  )
+
+model_vars <- c("science_example", "escs", "joyscie", "instscie", "scieeff",
+                "age", "gender", "immig", "cnt")
+df_models <- students %>% drop_na(all_of(model_vars))
+tibble(supplied_rows = nrow(students), analysis_rows = nrow(df_models))
+
+model1 <- lm(science_example ~ escs, data = df_models)
+model2 <- lm(science_example ~ escs + joyscie + instscie + scieeff, data = df_models)
+model3 <- lm(science_example ~ escs + joyscie + instscie + scieeff +
+               age + gender + immig + cnt, data = df_models)
+stopifnot(length(unique(c(nobs(model1), nobs(model2), nobs(model3)))) == 1)
+```
+
+The first model has only ESCS. The second adds science-attitude indices. The third additionally adjusts for age, gender, immigration category, and country. Model 2 already includes several predictors, so calling it wholly "unadjusted" would be misleading. None of these comparisons establishes a causal effect.
+
+## Compare coefficients in original units
+
+```{r}
+#| label: fig-coefficient-comparison
+#| fig-cap: "Coefficient estimates in the original predictor units, on the same complete-case sample."
+#| fig-alt: "Four predictor rows compare Model 2 with Model 3 using labeled points and 95 percent ordinary-model intervals. The table below supplies the estimates and endpoints."
+coefficient_labels <- c(
+  "Family ESCS" = "escs",
+  "Enjoyment of science" = "joyscie",
+  "Instrumental motivation" = "instscie",
+  "Science self-efficacy" = "scieeff"
+)
+plot_summs(model2, model3, coefs = coefficient_labels,
+           model.names = c("Science-attitude model", "Additional covariates"))
+
+bind_rows(
+  tidy(model2, conf.int = TRUE) %>% mutate(model = "Science-attitude model"),
+  tidy(model3, conf.int = TRUE) %>% mutate(model = "Additional covariates")
+) %>%
+  filter(term %in% unname(coefficient_labels)) %>%
+  select(model, term, estimate, conf.low, conf.high)
+```
+
+Each coefficient is measured in outcome units per one predictor unit. These prepared indices may have been scaled in the original PISA construction, but their means and standard deviations need not be zero and one in this selected analytical sample. Check the units rather than assuming that index coefficients are automatically comparable measures of importance.
+
+The [jtools coefficient-plot documentation](https://jtools.jacob-long.com/reference/plot_summs.html) describes labels, model names, and interval options. An alternative is `sjPlot::plot_model(model2, type = "est")`.
+
+### Rescale predictors explicitly
+
+If you want a slope for a one-standard-deviation difference in a predictor, define that standard deviation using a stated sample. Here we rescale just the four continuous indices and leave the outcome in PV1 units:
+
+```{r}
+index_names <- unname(coefficient_labels)
+df_models %>%
+  summarise(across(all_of(index_names), list(mean = mean, sd = sd)))
+
+df_scaled <- df_models %>%
+  mutate(across(all_of(index_names), ~ as.numeric(scale(.x)), .names = "z_{.col}"))
+
+model_scaled <- lm(science_example ~ z_escs + z_joyscie + z_instscie + z_scieeff,
+                    data = df_scaled)
+tidy(model_scaled, conf.int = TRUE)
+```
+
+The `z_escs` coefficient describes a one-sample-SD ESCS difference, holding the other standardized indices fixed. Standardizing changes the unit, not the evidence for causality. A larger standardized coefficient also does not establish that a variable is more important to policy: measurement reliability, covariate choice, and the question all matter. Package arguments named `scale` or `standardize` can implement different conventions, so inspect their documentation before interpreting units.
+
+::: {.callout-tip title="Practice 1"}
+Fit a model for the mathematics teaching value. Define one comparison in original units and one in sample-SD units. State whether the outcome was also standardized, and explain why that choice matters.
+:::
+
+## Predicted levels and marginal slopes
+
+A **conditional prediction** is a fitted outcome at specified predictor values. A **marginal slope** is the rate of change in that fitted outcome with respect to a predictor. For an additive linear model, the ESCS slope is constant; with interactions or nonlinear terms, it can vary.
+
+A line rising from one fitted level to another is therefore a prediction curve, even if a plotting package calls its function an "effect plot." The plotted vertical values are not themselves derivatives or causal effects.
+
+### Construct the prediction profile yourself
+
+For Model 3, use mean age and mean science-attitude indices from the analysis sample, with `Female`, `Native`, and `USA` as the categorical profile. These are stated choices, not defaults delegated to a plotting package.
+
+```{r}
+escs_limits <- quantile(df_models$escs, c(.05, .95))
+profiles <- tibble(
+  escs = seq(escs_limits[1], escs_limits[2], length.out = 100),
+  joyscie = mean(df_models$joyscie),
+  instscie = mean(df_models$instscie),
+  scieeff = mean(df_models$scieeff),
+  age = mean(df_models$age),
+  gender = factor("Female", levels = levels(df_models$gender)),
+  immig = factor("Native", levels = levels(df_models$immig)),
+  cnt = factor("USA", levels = levels(df_models$cnt))
+)
+
+profiles %>% select(-escs) %>% distinct()
+predictions <- bind_cols(profiles, as_tibble(predict(
+  model3, newdata = profiles, interval = "confidence", level = .95
+)))
+```
+
+```{r}
+#| label: fig-explicit-model-predictions
+#| fig-cap: "Model 3 predictions for the stated Female, Native, USA profile, with other continuous predictors at their sample means."
+#| fig-alt: "A fitted science teaching-value line rises over the central ESCS range with a 95 percent confidence band for the conditional mean. The two endpoint predictions are printed below."
+ggplot(predictions, aes(escs, fit)) +
+  geom_ribbon(aes(ymin = lwr, ymax = upr), fill = "#236a71", alpha = .15) +
+  geom_line(color = "#236a71") +
+  labs(x = "Family ESCS", y = "Predicted science teaching value (PV1)") +
+  theme_minimal()
+
+predictions %>%
+  filter(escs %in% range(escs)) %>%
+  select(escs, fit, lwr, upr)
+```
+
+These are predictions for one fixed profile. They are not predictions averaged over the observed mix of ages, countries, and immigration categories. The band describes uncertainty about a fitted mean under the ordinary model, not the spread of individual student outcomes. Specifying `interval = "prediction"` would answer a different ordinary-model prediction question, and would still not convert this single-PV example into a PISA analysis.
+
+Check the joint support of the chosen profiles. A combination of individual predictor means and reference categories need not describe many observed students.
+
+### Use a convenience function with explicit settings
+
+For Model 2, which contains only continuous indices, we can ask `effect_plot()` to use specific non-focal values:
+
+```{r}
+#| label: fig-jtools-explicit-predictions
+#| fig-cap: "Model 2 predictions with the other three indices explicitly fixed at their sample means."
+#| fig-alt: "A jtools prediction line and ordinary-model confidence band summarize Model 2 over the central ESCS range. This model has no demographic covariates, so its profile differs from the preceding Model 3 figure."
+effect_plot(
+  model2, pred = escs,
+  pred.values = profiles$escs,
+  centered = "none",
+  at = list(joyscie = mean(df_models$joyscie),
+            instscie = mean(df_models$instscie),
+            scieeff = mean(df_models$scieeff)),
+  interval = TRUE, plot.points = FALSE,
+  x.label = "Family ESCS", y.label = "Predicted science teaching value (PV1)"
+)
+```
+
+See the [effect_plot documentation](https://jtools.jacob-long.com/reference/effect_plot.html) for `at`, `centered`, and interval types. When comparing plots from different packages, match the model, analysis sample, predictor grid, covariate settings, and interval definition before expecting the curves to agree.
+
+::: {.callout-tip title="Practice 2"}
+Create a prediction plot for a documented second profile, changing the country or immigration category while holding other values fixed. State the comparison and distinguish a change in predicted levels from a change in slopes. Does Model 3 contain an interaction that permits the ESCS slope to vary by group?
+:::
+
+## Selected solution
+
+::: {.callout-note collapse="true" title="Practice 2: Compare two country profiles"}
+```{r}
+japan_profiles <- profiles %>%
+  mutate(cnt = factor("JPN", levels = levels(df_models$cnt)))
+profile_comparison <- tibble(
+  escs = profiles$escs,
+  USA = predict(model3, newdata = profiles),
+  JPN = predict(model3, newdata = japan_profiles)
+) %>% mutate(JPN_minus_USA = JPN - USA)
+head(profile_comparison)
+```
+
+Model 3 is additive, so the country profiles have parallel ESCS slopes. Their fitted difference is the country coefficient throughout this grid. To allow different slopes, specify and assess an interaction, as in the [interactions chapter](08-interactions.qmd).
+:::
+
+## A project task
+
+Prepare one coefficient plot and one prediction plot for an education question. State all units, the sample and reference groups, the prediction grid, the held covariates, and what the intervals represent. Include a numerical table supporting each plot. Explain one conclusion that these plots support and one causal or population claim that would require a stronger design.

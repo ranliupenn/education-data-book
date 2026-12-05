@@ -1,0 +1,30 @@
+# Welcome {.unnumbered}
+
+Education researchers often begin with a question and a dataset that someone else collected. The challenge is to connect the two: understand what the data represent, make defensible choices about measurement and samples, and communicate what the analysis can tell us.
+
+This book is a practical guide to that process in R. It grew out of the coding labs for Applied Quantitative Education Research at the University of Wisconsin-Madison. You will work through examples, inspect their results, and try related questions yourself.
+
+## Who this book is for
+
+The book is designed for students and researchers with some introductory statistics who are beginning to analyze secondary education data. You do not need prior R experience. The opening chapters introduce the programming tools, while the modeling chapters assume a basic familiarity with regression and statistical inference.
+
+## How to use it
+
+Start with [Getting started](chapters/00-getting-started.qmd), then follow the chapters in order or return to a topic as needed. Each worked example supplies its own setup. Exercises are places to pause and practice; later worked examples do not require objects created only in an exercise.
+
+The examples use PISA student and school extracts, SEDA county data, and a fixed World Bank country panel. They connect coding decisions to questions about educational opportunities and inequality. See the [data guide](appendices/data-guide.qmd) for file descriptions and access information.
+
+::: {.callout-note title="Using the PISA examples"}
+The PISA examples use prepared teaching extracts to develop programming and model-interpretation skills. Population research also requires survey weights, replicate weights, and combined plausible-value uncertainty. Read the [PISA analysis guide](appendices/pisa-analysis.qmd) when applying these methods to a research question.
+:::
+
+## A route through the book
+
+| Stage | What you will do |
+|---|---|
+| Understand and prepare | Import files, identify variables and observations, document recoding, and join datasets. |
+| Explore and compare | Inspect missingness, describe distributions, create figures, and compare groups. |
+| Model and interpret | Fit models, examine assumptions, and express results in meaningful units. |
+| Communicate | Create a reproducible research report with a clear question and a transparent account of analytical choices. |
+
+Reading an online chapter does not require R. The website displays results generated when the book was built. To change and run examples, use your own R session, the project source, and authorized local data. The public repository includes the World Bank panel. PISA and SEDA exercises require authorized local copies of the prepared teaching extracts listed in the data guide. See [Getting started](chapters/00-getting-started.qmd) before attempting a full local build.

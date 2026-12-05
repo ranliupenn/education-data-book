@@ -1,0 +1,241 @@
+# Interactions and Differences across Groups {#sec-interactions}
+
+An association can differ across groups or across values of another predictor. An interaction lets us express that possibility within one model. We will practice reading conditional slopes, plotting predictions, and calculating differences with their uncertainty.
+
+## Learning objectives
+
+- Interpret a main coefficient at the reference category or zero value of its interacting predictor.
+- Distinguish a difference between slopes from the slope within either group.
+- Calculate a contrast using the model's full covariance matrix.
+- Specify prediction profiles and avoid unsupported extrapolation.
+
+::: {.callout-note title="Teaching-sample inference"}
+The achievement examples use a single PISA plausible value for programming practice. Ordinary regression intervals below omit survey weights, school clustering, and plausible-value uncertainty. Interpret them as demonstrations of model calculations, not PISA population estimates. See the [PISA analysis guide](../appendices/pisa-analysis.qmd).
+:::
+
+## Set up and keep comparisons on the same sample
+
+```{r}
+library(dplyr)
+library(readr)
+library(tidyr)
+library(ggplot2)
+library(broom)
+library(sjPlot)
+
+df_pisa <- read_csv("data/pisa/pisa-models.csv", show_col_types = FALSE) %>%
+  mutate(
+    gender = factor(gender, levels = c("Girl", "Boy")),
+    immig = factor(immig, levels = c("Native", "Second-Generation", "First-Generation")),
+    cnt = relevel(factor(cnt), ref = "USA")
+  )
+
+interaction_vars <- c("science_example", "escs", "gender", "immig", "scieeff")
+df_interaction <- df_pisa %>% drop_na(all_of(interaction_vars))
+tibble(rows_before = nrow(df_pisa), rows_used = nrow(df_interaction))
+```
+
+The models below share these complete cases. This makes comparison convenient, but it excludes some students who could have been used in a simpler model. Report that choice and assess missingness in a research analysis.
+
+## A continuous predictor and a categorical moderator
+
+Suppose we ask whether the ESCS association differs between girls and boys. With $B_i = 1$ for boys and 0 for girls, the model is
+
+$$E(Y_i \mid X_i,B_i)=a+b_X X_i+b_B B_i+b_{XB}X_iB_i.$$
+
+For girls, the ESCS slope is $b_X$. For boys, it is $b_X+b_{XB}$. The boy-girl fitted difference at ESCS $x$ is $b_B+b_{XB}x$. The gender coefficient alone describes that difference at ESCS zero.
+
+```{r}
+fit1 <- lm(science_example ~ escs, data = df_interaction)
+fit2 <- lm(science_example ~ escs + gender, data = df_interaction)
+fit3 <- lm(science_example ~ escs * gender, data = df_interaction)
+
+tidy(fit3, conf.int = TRUE)
+tibble(
+  gender = c("Girl", "Boy"),
+  escs_slope = c(coef(fit3)["escs"],
+                 coef(fit3)["escs"] + coef(fit3)["escs:genderBoy"])
+)
+```
+
+The `escs:genderBoy` coefficient estimates the difference between the slopes. A statistically significant slope in one group and a nonsignificant slope in another does not establish a significant difference between groups. Test their difference directly.
+
+### Plot conditional predictions
+
+Create a grid over the central ESCS range. The grid defines values at which the fitted model is evaluated; it does not turn ESCS into groups in the data.
+
+```{r}
+escs_limits <- quantile(df_interaction$escs, c(.05, .95))
+grid <- expand_grid(
+  escs = seq(escs_limits[1], escs_limits[2], length.out = 100),
+  gender = levels(df_interaction$gender)
+)
+grid$gender <- factor(grid$gender, levels = levels(df_interaction$gender))
+predictions <- bind_cols(grid, as_tibble(predict(fit3, newdata = grid,
+                                               interval = "confidence")))
+```
+
+```{r}
+#| label: fig-escs-gender-interaction
+#| fig-cap: "Conditional fitted science teaching values by ESCS and gender."
+#| fig-alt: "Separate labeled panels show girls' and boys' fitted lines over the central ESCS range, with pointwise ordinary-model confidence bands. The slope table above gives the numerical comparison."
+ggplot(predictions, aes(escs, fit)) +
+  geom_ribbon(aes(ymin = lwr, ymax = upr), fill = "#236a71", alpha = .15) +
+  geom_line(color = "#236a71") +
+  facet_wrap(~ gender) +
+  labs(x = "Family ESCS", y = "Fitted science teaching value (PV1)") +
+  theme_minimal()
+```
+
+The bands describe uncertainty about each fitted mean under the ordinary model. Their overlap is not a direct test of a boy-girl difference. The observations and survey design still determine which inferences would be justified in research.
+
+You can also use `plot_model(fit3, type = "pred", terms = c("escs", "gender"))`. The [sjPlot interaction guide](https://strengejacke.github.io/sjPlot/articles/plot_interactions.html) explains its plotting options. Check which values it uses for every other predictor.
+
+### Calculate a contrast and its uncertainty
+
+If a contrast is a weighted sum of coefficients, $\hat d=L\hat\beta$, its variance is $L\widehat{\operatorname{Var}}(\hat\beta)L^\mathsf{T}$. The covariance terms matter. Adding separate standard errors, or comparing two separate p values, does not implement this calculation.
+
+Here is a small helper for an ordinary `lm` model:
+
+```{r}
+linear_contrast <- function(model, weights) {
+  b <- coef(model)
+  stopifnot(all(names(weights) %in% names(b)), !anyNA(b))
+  L <- setNames(rep(0, length(b)), names(b))
+  L[names(weights)] <- weights
+  estimate <- sum(L * b)
+  se <- sqrt(drop(t(L) %*% vcov(model) %*% L))
+  critical <- qt(.975, df.residual(model))
+  tibble(estimate = estimate, std.error = se,
+         conf.low = estimate - critical * se,
+         conf.high = estimate + critical * se)
+}
+
+bind_rows(
+  linear_contrast(fit3, c(escs = 1)) %>% mutate(comparison = "Girl ESCS slope"),
+  linear_contrast(fit3, c(escs = 1, `escs:genderBoy` = 1)) %>%
+    mutate(comparison = "Boy ESCS slope"),
+  linear_contrast(fit3, c(`escs:genderBoy` = 1)) %>%
+    mutate(comparison = "Boy minus girl slope")
+) %>% select(comparison, everything())
+```
+
+For the fitted boy-girl difference at ESCS 1, use weights of 1 on `genderBoy` and `escs:genderBoy`. At ESCS 0, the interaction contributes zero.
+
+::: {.callout-tip title="Practice 1"}
+Calculate the fitted boy-girl difference and its interval at ESCS -1, 0, and 1. Explain how this differs from comparing ESCS slopes. Identify any comparison that is poorly supported by the observed data.
+:::
+
+## Two categorical predictors
+
+Now ask whether the boy-girl difference varies across immigration categories:
+
+```{r}
+fit4 <- lm(science_example ~ immig * gender, data = df_interaction)
+tidy(fit4, conf.int = TRUE)
+```
+
+The gender coefficient describes the boy-girl difference in the reference immigration category, `Native`. An immigration coefficient compares categories among girls, the reference gender. Each interaction coefficient describes how the boy-girl difference changes from `Native` to that immigration category.
+
+For a joint test of whether the gender difference is constant across all three categories, compare nested models fitted to identical observations:
+
+```{r}
+fit4_additive <- lm(science_example ~ immig + gender, data = df_interaction)
+anova(fit4_additive, fit4)
+```
+
+This ordinary-model F test jointly tests the two interaction coefficients. It is different from testing a gender gap within one category.
+
+We can use model-matrix rows to obtain each within-category difference without manually typing the coefficient names:
+
+```{r}
+group_differences <- lapply(levels(df_interaction$immig), function(group) {
+  profiles <- tibble(
+    immig = factor(group, levels = levels(df_interaction$immig)),
+    gender = factor(c("Girl", "Boy"), levels = levels(df_interaction$gender))
+  )
+  X <- model.matrix(delete.response(terms(fit4)), profiles,
+                    contrasts.arg = fit4$contrasts, xlev = fit4$xlevels)
+  weights <- X[2, ] - X[1, ]
+  linear_contrast(fit4, weights) %>% mutate(immig = group)
+}) %>% bind_rows()
+group_differences
+```
+
+```{r}
+#| label: fig-immigration-gender-contrasts
+#| fig-cap: "Fitted boy-girl differences within immigration categories."
+#| fig-alt: "A labeled point and confidence interval for each immigration category compare boys with girls. A vertical zero line marks no fitted difference. The preceding table contains each estimate and interval."
+ggplot(group_differences, aes(estimate, immig)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
+  geom_errorbar(aes(xmin = conf.low, xmax = conf.high), orientation = "y", width = .15) +
+  geom_point(color = "#236a71") +
+  labs(x = "Fitted boy minus girl difference (PV1 units)", y = "Immigration category") +
+  theme_minimal()
+```
+
+::: {.callout-tip title="Practice 2"}
+Use `joyscie` as an observed questionnaire outcome and ask whether its gender association differs by country. Define a sample using only the variables needed for that question. Fit additive and interaction models, and distinguish the joint interaction test from a within-country gender contrast.
+:::
+
+## Two continuous predictors
+
+For science self-efficacy and ESCS, fit
+
+$$E(Y_i\mid S_i,X_i)=a+b_S S_i+b_X X_i+b_{SX}S_iX_i.$$
+
+The self-efficacy slope at ESCS $x$ is $b_S+b_{SX}x$. The ESCS slope at self-efficacy $s$ is $b_X+b_{SX}s$.
+
+```{r}
+fit5 <- lm(science_example ~ scieeff * escs, data = df_interaction)
+tidy(fit5, conf.int = TRUE)
+
+escs_values <- as.numeric(quantile(df_interaction$escs, c(.25, .5, .75)))
+conditional_slopes <- bind_rows(lapply(escs_values, function(x) {
+  linear_contrast(fit5, c(scieeff = 1, `scieeff:escs` = x)) %>%
+    mutate(escs = x)
+}))
+conditional_slopes
+```
+
+These quantiles define evaluation points, not cutoffs that recode students into categories. Inspect the joint distribution before plotting a full rectangular grid: being within each predictor's marginal range does not ensure that every combination is well supported.
+
+## Fully interacted models and subgroup fits
+
+A fully interacted model allows each listed predictor's coefficient, including the intercept, to differ by gender:
+
+```{r}
+fit_interacted <- lm(science_example ~ (escs + immig + scieeff) * gender,
+                     data = df_interaction)
+fit_girl <- lm(science_example ~ escs + immig + scieeff,
+               data = filter(df_interaction, gender == "Girl"))
+fit_boy <- lm(science_example ~ escs + immig + scieeff,
+              data = filter(df_interaction, gender == "Boy"))
+
+tibble(
+  model = c("Separate girl model", "Interacted girl slope",
+            "Separate boy model", "Interacted boy slope"),
+  escs_slope = c(coef(fit_girl)["escs"], coef(fit_interacted)["escs"],
+                 coef(fit_boy)["escs"],
+                 coef(fit_interacted)["escs"] + coef(fit_interacted)["escs:genderBoy"])
+)
+```
+
+On the same observations, these parameterizations give matching subgroup coefficients. Their default standard errors need not match: a pooled ordinary `lm` uses a common residual variance, while separate fits estimate it within each subgroup. Choose an appropriate variance estimator for the research design before testing differences. Do not add significance labels to a table by comparing stars from separate subgroup models.
+
+## Selected solution
+
+::: {.callout-note collapse="true" title="Practice 1: A difference at three ESCS values"}
+```{r}
+bind_rows(lapply(c(-1, 0, 1), function(x) {
+  linear_contrast(fit3, c(genderBoy = 1, `escs:genderBoy` = x)) %>%
+    mutate(escs = x)
+}))
+```
+
+Each row compares the fitted boy and girl means at a particular ESCS value. The slope contrast instead compares how quickly the two fitted means change as ESCS varies.
+:::
+
+## A project task
+
+Choose an education question about an association that may vary across groups. Define the outcome, moderator, predictor, sample, and reference categories. Report one conditional comparison and a direct test of how that comparison varies. Provide a figure with explicit evaluation values and explain the design information needed for population inference.

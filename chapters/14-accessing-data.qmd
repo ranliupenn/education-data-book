@@ -1,0 +1,76 @@
+---
+execute:
+  eval: false
+---
+
+# Accessing Data from Online Sources {#sec-accessing-data}
+
+Some data providers offer APIs that let R download selected variables or years. These can make data collection easier, but a live request can change over time or fail when a service is unavailable. The core book therefore uses fixed snapshots. Run the examples in this optional chapter manually with an internet connection and any required API credentials. They are not executed during book rendering.
+
+## Learning objectives
+
+- Identify provider documentation, query parameters, and measurement periods.
+- Keep credentials out of shared source files and separate downloads from rendering.
+- Save an access log and check a new snapshot before analysis.
+
+## Record a download
+
+Record the provider, query, indicator definitions, requested period, download date, and package version. Save the original response separately from your cleaned analytical data. An API key should be read from a local environment variable and kept out of source files.
+
+## College Scorecard
+
+The original bonus lab introduces `rscorecard`. Consult the [package documentation](https://cran.r-project.org/package=rscorecard) and [College Scorecard data catalog and dictionary](https://catalog.data.gov/dataset/college-scorecard) before constructing a query. College Scorecard measures can refer to different cohorts and have different missing or suppressed values, even within the same institution record.
+
+```{r}
+# Install this optional package once before running the example.
+library(rscorecard)
+scorecard_key <- Sys.getenv("SCORECARD_API_KEY")
+stopifnot(nzchar(scorecard_key))
+sc_key(scorecard_key)
+```
+
+Select a small number of institutions and variables for the first request. Verify names and definitions against the current codebook rather than assuming that an older query still refers to the same measure.
+
+## Census and American Community Survey
+
+The `tidycensus` package provides a documented interface to Census and ACS data. See its [official guide](https://walker-data.com/tidycensus/articles/basic-usage.html). ACS estimates include margins of error; preserve those values rather than keeping estimates alone.
+
+```{r}
+library(tidycensus)
+census_key <- Sys.getenv("CENSUS_API_KEY")
+stopifnot(nzchar(census_key))
+census_api_key(census_key, install = FALSE)
+
+county_income <- get_acs(
+  geography = "county", variables = "B19013_001",
+  state = "WI", year = 2022, survey = "acs5", geometry = FALSE
+)
+head(county_income)
+```
+
+Here a five-year ACS estimate pools a period; it is not a single-year measurement. Check the indicator and geographic definitions before linking these data to a school or district file.
+
+## World Bank indicators
+
+See the [WDI package documentation](https://cran.r-project.org/package=WDI) and the [World Bank indicator catalog](https://data.worldbank.org/indicator) for definitions. To create a new snapshot of the panel indicators:
+
+```{r}
+library(WDI)
+library(readr)
+
+panel_download <- WDI(
+  country = "all",
+  indicator = c(Primary_GPI = "SE.ENR.PRIM.FM.ZS",
+                GDP_pc = "NY.GDP.PCAP.KD"),
+  start = 2000, end = 2018, extra = TRUE
+)
+
+# Choose a new filename and retain the query and download date.
+write_csv(panel_download, "outputs/wdi-download.csv")
+```
+
+Inspect aggregates, missing values, units, and duplicate country-year keys before using this download. It may differ from the fixed course snapshot because the provider can revise its series.
+
+## Practice
+
+Choose an indicator from one provider, locate its codebook definition, and write a small query. Save the unmodified result and a short download log. Explain how its observation unit and reference period match a proposed education question.

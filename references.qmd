@@ -1,0 +1,26 @@
+# Documentation and Further Reading {.unnumbered}
+
+Use these official guides to check function arguments, explore additional examples, and consult the data providers' methodological documentation.
+
+| Resource | Use |
+|---|---|
+| [Quarto books](https://quarto.org/docs/books/) | Book structure, navigation, and output formats. |
+| [Quarto execution](https://quarto.org/docs/projects/code-execution.html) | Working directories, execution, and frozen results. |
+| [dplyr documentation](https://dplyr.tidyverse.org/) | Data transformation and joins. |
+| [tidyr documentation](https://tidyr.tidyverse.org/) | Missing values and reshaping. |
+| [ggplot2 documentation](https://ggplot2.tidyverse.org/) | Plot construction and scales. |
+| [gtsummary documentation](https://www.danieldsjoberg.com/gtsummary/) | Descriptive and model tables. |
+| [fixest documentation](https://lrberge.github.io/fixest/) | Fixed effects and variance estimators. |
+| [sjPlot documentation](https://strengejacke.github.io/sjPlot/) | Model tables and predictions. |
+| [jtools coefficient plots](https://jtools.jacob-long.com/reference/plot_summs.html) | Coefficient labels, interval options, and model comparisons. |
+| [jtools prediction plots](https://jtools.jacob-long.com/reference/effect_plot.html) | Explicit covariate values and conditional predictions. |
+| [R linear-model diagnostics](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/plot.lm.html) | Diagnostic plot axes and defaults. |
+| [R chi-squared tests](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/chisq.test.html) | Expected counts, Pearson residuals, and testing options. |
+| [R GLM predictions](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/predict.glm.html) | Link-scale versus response-scale predictions. |
+| [MASS ordinal regression](https://www.stat.math.ethz.ch/R-manual/R-devel/library/MASS/html/polr.html) | Ordered factors, thresholds, and the `polr()` sign convention. |
+| [brant package](https://cran.r-project.org/package=brant) | Proportional-odds diagnostics. |
+| [nnet multinomial regression](https://stat.ethz.ch/R-manual/R-devel/library/nnet/html/multinom.html) | Joint multinomial model fitting and the first-level reference. |
+| [OECD PISA 2015 database](https://www.oecd.org/en/data/datasets/pisa-2015-database.html) | Original questionnaires, codebooks, and data access. |
+| [OECD PISA analysis guide](https://www.oecd.org/en/about/programmes/pisa/how-to-prepare-and-analyse-the-pisa-database.html) | Weights, plausible values, and survey analysis. |
+
+Package behavior can vary by version. Compare documentation with your installed package versions; the [software version record](docs/software-versions.csv) identifies the versions used for the worked examples.

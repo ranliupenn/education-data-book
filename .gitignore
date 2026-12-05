@@ -1,0 +1,22 @@
+.Rhistory
+.RData
+.Ruserdata
+.Rproj.user/
+.quarto/
+_book/
+_freeze/
+outputs/*
+!outputs/README.md
+.DS_Store
+.env
+.Renviron
+docs/local-environment.txt
+
+# Keep provider-controlled teaching extracts local.
+/data/pisa/*.csv
+/data/seda/*.dta
+
+/.quarto/
+
+# Local files.
+/private-notes/

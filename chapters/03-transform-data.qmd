@@ -1,0 +1,255 @@
+# Transforming and Joining Data {#sec-transform-data}
+
+Data rarely arrive in exactly the form your research question needs. You may need to recode categories, construct an indicator, or connect student records with information about their schools. This chapter shows how to make those changes while checking what happened to the data.
+
+By the end, you should be able to use `rename()`, `mutate()`, `case_when()`, `bind_rows()`, and `left_join()`, and explain how missing values and duplicate identifiers can change their results.
+
+## Learning objectives
+
+- Create variables while preserving unknown responses as missing.
+- Check duplicate keys and unmatched observations before and after a join.
+- Distinguish a mean of observed items from PISA plausible-value analysis.
+
+## Set up
+
+```{r}
+library(dplyr)
+library(readr)
+library(tidyr)
+
+df_pisa <- read_csv("data/pisa/pisa-2015-selected.csv", show_col_types = FALSE)
+df_school <- read_csv("data/pisa/pisa-schools.csv", show_col_types = FALSE)
+```
+
+The student file is a selected PISA 2015 extract for Finland, Japan, and the United States. It contains one row per student. The school file contains one row per school. Inspect both before transforming either:
+
+```{r}
+dim(df_pisa)
+names(df_school)
+```
+
+## Read a pipeline
+
+A pipeline passes a result from one operation into the next. The course labs use `%>%`, which is available after loading dplyr. Modern R also supplies `|>`; this book retains `%>%` in its adapted examples for consistency.
+
+```{r}
+#| results: hide
+df_pisa %>%
+  filter(cnt == "JPN") %>%
+  select(cntstuid, age, escs) %>%
+  head(5)
+```
+
+Read this as: start with the student data, keep Japan, keep three variables, and display five rows. This expression prints a result without changing `df_pisa`. To keep the result, assign it to an object.
+
+## Rename variables
+
+Inside `rename()`, put the new name on the left and the old name on the right:
+
+```{r}
+df_named <- df_pisa %>%
+  rename(country = cnt, student_id = cntstuid)
+
+names(df_named)[1:6]
+```
+
+The underlying values and number of observations have not changed. A good name communicates meaning, but it does not replace documentation about how a variable was measured.
+
+::: {.callout-tip title="Try it"}
+Starting from `df_pisa`, rename `escs` to `family_escs` and `cntschid` to `school_id`. Save the result as `df_renamed`. Check that the original object still has its original column names.
+:::
+
+## Create and recode variables
+
+`mutate()` adds or changes columns without intentionally changing the number of rows. Begin with the codebook: in this extract, `gender` is coded 1 for girls and 2 for boys; `immig` is coded 1 for native, 2 for second-generation, and 3 for first-generation students. These labels describe the source coding.
+
+### Logical indicators
+
+A comparison produces `TRUE`, `FALSE`, or `NA`:
+
+```{r}
+#| results: hide
+df_indicators <- df_pisa %>%
+  mutate(
+    female = gender == 1,
+    native = immig == 1,
+    escs_above_zero = escs > 0
+  )
+
+df_indicators %>%
+  select(gender, female, immig, native, escs, escs_above_zero) %>%
+  head(8)
+```
+
+An unknown source value remains unknown. In particular, `escs > 0` is not `FALSE` when ESCS is missing; it is `NA`. ESCS zero is a reference point on the source scale, not a poverty threshold.
+
+To construct a numerical 0/1 indicator explicitly, use `if_else()`:
+
+```{r}
+df_indicators <- df_indicators %>%
+  mutate(female_01 = if_else(gender == 1, 1L, 0L, missing = NA_integer_))
+```
+
+### Several categories with case_when()
+
+Use `case_when()` when you need more than two outcomes:
+
+```{r}
+df_recoded <- df_indicators %>%
+  mutate(
+    immigration = case_when(
+      immig == 1 ~ "Native",
+      immig == 2 ~ "Second-Generation",
+      immig == 3 ~ "First-Generation",
+      .default = NA_character_
+    ),
+    immigration = factor(
+      immigration,
+      levels = c("Native", "Second-Generation", "First-Generation")
+    )
+  )
+
+df_recoded %>% count(immig, immigration, .drop = FALSE)
+```
+
+The first matching condition is used, so condition order matters. An explicit `.default` makes unexpected values visible as missing rather than silently assigning them to a substantive category. `factor()` records the intended categories and order. The first level is also the default reference group in many R models.
+
+::: {.callout-tip title="Try it"}
+Create a variable with three ESCS groups: below zero, zero or above, and missing. Compare its counts with the original ESCS values. What changes if you label all missing observations as below zero instead?
+:::
+
+## Calculations across columns
+
+A row mean is useful when a measure is defined as an average of repeated observed items. Here is a small practice dataset with two quizzes:
+
+```{r}
+quiz_data <- tibble(
+  student = c("A", "B", "C"),
+  quiz_1 = c(70, 80, NA),
+  quiz_2 = c(90, 84, 76)
+)
+
+quiz_data %>%
+  mutate(
+    quizzes_observed = rowSums(!is.na(pick(quiz_1, quiz_2))),
+    quiz_mean = rowMeans(pick(quiz_1, quiz_2), na.rm = TRUE)
+  )
+```
+
+For student C, the mean is based on one observed quiz. Whether that is acceptable depends on the intended measure. Document the number of items required, and handle rows with no observed items explicitly.
+
+::: {.callout-note title="PISA plausible values are different"}
+The ten plausible values for a PISA assessment domain are not ten quiz scores. Do not average them within a student to create a test score. A research analysis estimates the statistic separately for the plausible values and combines the resulting estimates and uncertainty. The [PISA analysis guide](../appendices/pisa-analysis.qmd) describes that workflow.
+:::
+
+## Stack observations with bind_rows()
+
+Appending combines rows from files with compatible variables. Split two country subsets, then bring them back together:
+
+```{r}
+df_usa <- df_recoded %>% filter(cnt == "USA")
+df_jpn <- df_recoded %>% filter(cnt == "JPN")
+df_combined <- bind_rows(df_usa, df_jpn)
+
+tibble(
+  sample = c("United States", "Japan", "Combined"),
+  observations = c(nrow(df_usa), nrow(df_jpn), nrow(df_combined))
+)
+```
+
+The combined dataset contains only these two countries. It is not identical to the original three-country dataset. `bind_rows()` matches columns by name and fills absent columns with missing values. Check names, types, units, and category definitions before appending different files.
+
+::: {.callout-tip title="Try it"}
+Split `df_recoded` into girls and boys, then append the two subsets. Compare the new row count with the original. Which records, if any, were excluded by that split?
+:::
+
+## Join student and school information
+
+A join connects columns using a shared identifier. Here the intended relationship is many students to one school. Begin by checking the school key:
+
+```{r}
+duplicate_schools <- df_school %>%
+  count(cntschid) %>%
+  filter(n > 1)
+
+nrow(duplicate_schools)
+stopifnot(nrow(duplicate_schools) == 0)
+```
+
+A duplicate school identifier could multiply student rows during a join. A missing identifier also needs attention. Here we ask R not to match missing keys to other missing keys:
+
+```{r}
+df_joined <- df_recoded %>%
+  left_join(
+    df_school,
+    by = "cntschid",
+    relationship = "many-to-one",
+    na_matches = "never"
+  )
+
+stopifnot(nrow(df_joined) == nrow(df_recoded))
+```
+
+`left_join()` retains the student rows, even when no matching school record exists. It does not guarantee that every student matched. Check unmatched keys separately:
+
+```{r}
+unmatched <- df_recoded %>%
+  anti_join(df_school, by = "cntschid", na_matches = "never")
+
+tibble(
+  student_rows_before = nrow(df_recoded),
+  student_rows_after = nrow(df_joined),
+  students_without_school_match = nrow(unmatched)
+)
+```
+
+An unmatched school and a matched school with missing questionnaire answers are different situations. Inspect the key match rather than treating every missing school characteristic as an unmatched record.
+
+For other data sources, identifiers may only be unique within a country or year. Include all necessary key columns, such as `by = c("country", "school_id")`, after checking their definitions. Do not assume that a familiar-looking ID is globally unique.
+
+## Build an analysis-ready subset
+
+Combine the steps in a readable pipeline and keep the source data unchanged:
+
+```{r}
+#| results: hide
+df_analysis <- df_joined %>%
+  filter(cnt == "JPN") %>%
+  select(cntstuid, cntschid, age, female_01, immigration,
+         escs, joyscie, instscie, scieeff, schsize, stratio)
+
+glimpse(df_analysis)
+```
+
+This is a prepared dataset, not yet a final analytical sample. Missingness and model requirements may require further decisions. Record those choices and count the observations excluded at each step.
+
+To save a practice output, run this manually:
+
+```{r}
+#| eval: false
+write_csv(df_analysis, "outputs/japan-analysis.csv")
+```
+
+## Selected solutions
+
+Check your approach before opening the solutions. There can be more than one correct implementation.
+
+::: {.callout-note collapse="true" title="Renaming and checking a split"}
+```{r}
+df_renamed <- df_pisa %>%
+  rename(family_escs = escs, school_id = cntschid)
+
+split_recombined <- bind_rows(
+  filter(df_recoded, gender == 1),
+  filter(df_recoded, gender == 2)
+)
+
+nrow(df_recoded) - nrow(split_recombined)
+```
+
+If the difference is positive, inspect source gender values outside 1 and 2, including missing values. Do not assume that an append restores records excluded by filtering.
+:::
+
+## A project task
+
+Propose one education question that needs both student and school information. Identify your observation unit, select the required variables, define a justified sample, and perform the join. Report row counts, duplicate-key checks, and unmatched records. Explain how each step supports the question.

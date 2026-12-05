@@ -1,0 +1,342 @@
+# Selecting Variables and Filtering Observations {#sec-subset-data}
+
+Choose variables and observations, combine logical conditions, and export a selected dataset.
+
+## Learning objectives
+
+- Select columns and filter rows using explicit logical conditions.
+- Check row counts, variable names, and treatment of missing conditions.
+- Export a selected dataset manually using a project-relative path.
+
+## A Quick Recap
+
+Last time, we have used the following functions:
+
+-   **install.packages()**: to install a package.
+-   **library()**: to library/load a package.
+-   **read_dta()**: to import a stata data file. Need to library the haven package first.
+-   **read_csv()**: to import a csv data file. Need to library the readr package first.
+-   **dim()**: to check the dimensions (number of rows and columns) of a dataframe.
+-   **names()**: to look at all variable names in a dataframe.
+-   **head()**: to look at the first few rows of a dataframe.
+-   **tail()**: to look at the last few rows of a dataframe.
+-   **View()**: to open the entire dataframe in a new window.
+
+Also, all texts in the qmd file are using the Markdown language. To get to know more about Markdown, check the basic syntax [here](https://quarto.org/docs/authoring/markdown-basics.html). It's very straightforward and handy!
+
+Now let's start today's chapter!
+
+## Library Packages
+
+Remember: to use functions not included with base R, we'll need to install and library them first. From now on, I would recommend you library all necessary packages together at the beginning or your qmd file.
+
+```{r}
+library(dplyr) 
+library(readr)
+```
+
+## Import Data
+
+In this chapter, we will continue to use a subset of the [Program for International Student Assessment (PISA)](https://www.oecd.org/en/data/datasets/pisa-2015-database.html). Again, I only kept data from the US, Japan, and Finland, and only kept selected variables. As a recap of chapter 1, we will first import this dataset and take a quick look at it.
+
+The book uses paths relative to the project root. Open `EducationDataBook.Rproj` before running the examples, and keep the `data` folder in its supplied location.
+
+```{r}
+# Read the data file and name it df_pisa.  
+df_pisa<- read_csv ("data/pisa/pisa-2015-selected.csv")
+```
+
+We have now imported the dataset and stored it in an object called df_pisa.
+
+Now let's quickly look at this dataset. First of all, how many rows and columns are there? Remember, we can use the dim() function, standing for "dimension".
+
+```{r}
+dim(df_pisa)
+```
+
+This snapshot has `r nrow(df_pisa)` rows, each representing a student, and `r ncol(df_pisa)` columns. The counts describe this extract, not the represented population.
+
+Next, what are these variables? We use names() to look at the variable names:
+
+```{r}
+names(df_pisa)
+```
+
+### Codebook
+
+Unlike stata files, this csv file does not come with a embedded codebook, so we will have to refer to the codebook for the exact meaning of these variables. I'm listing them here for your reference; for the exact details on how these variables are measured or constructed, you will need to check the PISA technical manual, the questionnaires, or the big codebook.
+
+-   **cntryid**: a unique id number for each country.
+-   **cnt**: a unique three-letter code for each country.
+-   **cntschid**: a unique id number for each school.
+-   **cntstuid**: a unique id number for each student.
+-   **oecd**: whether the country is an OECD country or not (1=yes, 0=no).
+-   **gender**: student gender: girl==1, boy==2.
+-   **age**: the age of the respondent.
+-   **joyscie**: a constructed attitude scale on student's joy in learning science.
+-   **instscie**: a constructed attitude scale on student's instrumental motivation to learn science.
+-   **scieeff**: a constructed attitude scale on student's self-efficacy in science.
+-   **immig**: immigration status: 1=native, 2=second generation, 3=first generation.
+-   **escs**: a constructed variable on student's family economic, social, and cultural status.
+-   **pv1math - pv10math**: Ten plausible values for mathematics proficiency. These are draws used in population estimation, rather than ten repeated test scores. Keep them separate. The [PISA analysis guide](../appendices/pisa-analysis.qmd) explains the distinction.
+
+-   **pv1read - pv10read**: similarly, 10 plausible values of student's reading performance score.
+-   **pv1scie - pv10scie**: similarly, 10 plausible values of student's science performance score.
+
+Use `head()` to print a small preview. When working interactively in RStudio, `View(df_pisa)` opens a separate data viewer.
+
+```{r}
+#| results: hide
+head(df_pisa, 10)
+```
+
+## Arrange Data Order
+
+A useful function, arrange(), will help you to order the dataframe based on whichever variable or multiple variables you like.
+
+The following codes simply order df_pisa by student age. Note that I save the object df_pisa again in its original name, so df_pisa will be updated using the new order. If you give it a different name, you will have a copy of df_pisa with the new name and new order, but df_pisa will not change!
+
+```{r}
+#| results: hide
+df_pisa <- arrange(df_pisa, age)
+# Let's check the first few rows:
+head(df_pisa)
+```
+
+You can also arrange by multiple variables, e.g., by country first, and within each country by school ID:
+
+```{r}
+#| results: hide
+df_pisa <- arrange(df_pisa, cnt, cntschid)
+head(df_pisa)
+```
+
+If you want to order it backwards (i.e. in descending order, or Z-\>A): simply put desc() around each variable name.
+
+```{r}
+#| results: hide
+df_pisa <- arrange(df_pisa, desc(cnt), desc(age))
+head(df_pisa)
+```
+
+### Exercise 1
+
+**EX1.1**: Order df_pisa by student id (cntstuid), and then by "joy in learning science" (joyscie). Save it with the same name df_pisa. Check the first few rows of dataframe to make sure you did it right.
+
+```{r}
+#| eval: false
+
+```
+
+**EX1.2**: Now order the dataset first by country name (cnt), then by school (cntschid), then by the reverse order of student id (cntstuid). Save it with the same name df_pisa.
+
+```{r}
+#| eval: false
+
+```
+
+## Subset Data
+
+Now, we would like to make the data table *smaller* by only keeping the rows and columns that we need. This is also called "subsetting" a dataframe.
+
+We mainly use two functions, **select()** and **filter()**, to do this. Both are from the tidyverse package. **select()** is used to select **variables (columns)**, and **filter()** is used to filter **observations (rows)**.
+
+### Select Variables: select()
+
+First, let's select three variables only from the dataset: country code (cnt), student id (cntstuid), and student age (age). We will get a new and smaller dataframe, and we name it df_small so it will not replace the original df_pisa:
+
+```{r}
+#| results: hide
+df_small<- select(df_pisa, cnt, cntstuid, age)
+head(df_small)
+```
+
+Check the dimension: the number of columns has changed!
+
+```{r}
+dim(df_small)
+```
+
+We can also do "reverse" selection, meaning that we only drop variables that we do not need. E.g., we're going to drop the **cntryid** variable since we already have cnt, and drop the **oecd** variable since all countries here are OECD countries. We simply put a minus sign before the variable name that we don't need:
+
+```{r}
+# We start with df_pisa again and save the new dataframe in df_small, replacing the previous df_small:
+df_small <- select(df_pisa, -cntryid, -oecd) 
+# Check data dimension again:
+dim(df_small)
+# Notice that we have two fewer variables now than df_pisa
+```
+
+The select() function is very flexible. You can specify variables based on their position, types, variable name, or only a part of the variable names. For example, if I only want to select all variables that start with "pv", I can use "starts_with()" inside "select()":
+
+```{r}
+#| results: hide
+df_pv <- select(df_pisa, starts_with("pv"))
+
+# Check what variables are in this new dataframe df_pv:
+head(df_pv)
+```
+
+Similar functions are "ends_with()" and "contains()". Try them out yourself!
+
+You can also select by variable **position**. For example, I want to select the following variables: cnt, cntstuid, oecd, age, immig. We can call names() first to get to know the position of the variables:
+
+```{r}
+names(df_pisa)
+```
+
+After looking at the names, we get the variable positions: 2, 4, 5, 6, 11. Now we can select:
+
+```{r}
+df_small<- select(df_pisa, 2, 4, 5, 6, 11)
+# check the variable names again
+names(df_small)
+```
+
+### Exercise 2
+
+**EX 2.1**: From df_pisa, use two different ways to select the following variables: cnt, cntstuid, age, gender, immig, escs. Save the new data frame in an object called "df_new". Check dimensions to see if you did it correctly.
+
+```{r}
+#| eval: false
+
+```
+
+**EX 2.2**: From df_pisa, select all variables that end with "id", and save the new dataframe in an object called "df_new2". Check the first few rows to see if you did it correctly.
+
+```{r}
+#| eval: false
+
+```
+
+### Filter Observations: filter()
+
+**select()** is used to choose variables (columns). What if we want to choose cases/observations (rows)? We use **filter()**.
+
+For example, I want to only keep students from the US:
+
+```{r}
+df_us <- filter(df_pisa, cnt=="USA")
+## Check the dimensions: now we have fewer observations
+dim(df_us)
+```
+
+We use "==" to state that we only keep cases with the cnt variable value equal to "USA". Note that you need two equal signs!! Pay attention, this is common bug area.
+
+For **filter()**, you can also specify a combination of multiple conditions. For example:
+
+```{r}
+#| results: hide
+df_two <- filter(df_pisa, cnt=="JPN", age<=15.5) 
+df_two <- arrange(df_two, age)
+head(df_two)
+tail(df_two)
+dim(df_two)
+```
+
+You can put as many conditions as you like!
+
+For "not equal to", we use "!=". The following codes use four conditions at the same time to filter cases: country is Finland, age older than or equal to 15.5, immigration status NOT equal to 1 (meaning not native), and gender equal to 1 (meaning girls only).
+
+```{r}
+#| results: hide
+# The formatting is just personal preference - I align all the conditions. You don't have to do the same, but it can make things easier to read.
+df_many <- filter(df_pisa, 
+                  cnt=="FIN",
+                  age>=15.5, 
+                  immig!=1, 
+                  gender==1)
+
+# Check the new data
+head(df_many)
+```
+
+What if we want to specify an "A or B" condition? For example, we keep all girls, and boys from the US too. This involves two conditions: gender==1, or cnt=="USA".
+
+We use "\|" between two conditions to indicate the "OR" relation.
+
+```{r}
+#| results: hide
+df_or <- filter(df_pisa, gender==1 | cnt=="USA")
+
+# Take a look at this new dataframe yourself to make sure it works out!
+head(df_or)
+tail(df_or)
+```
+
+Another useful symbol: %in% . This means "in the following list". In R, we use c() to create a list. For example, I want to keep all students in both Japan and the US. You have two ways to do this:
+
+```{r}
+# First approach: using a list. 
+df_ju<- filter(df_pisa, cnt %in% c("JPN", "USA"))
+# Second apporach: using the "or" operator. 
+df_ju2<- filter(df_pisa, cnt=="JPN"|cnt=="USA")
+```
+
+### Exercise 3
+
+**EX 3.1**: Filter observations based on all of the following conditions at the same time: \* Japan only; \* Boys only (gender==2); \* Family socioeconomic status (escs) higher than 0.
+
+Then save the new data frame in an object called df_jpn.
+
+```{r}
+#| eval: false
+
+```
+
+**EX 3.2**: Keep students that are either in the US **or** older than 16 years old. Save the new data frame in an object called df_or.
+
+```{r}
+#| eval: false
+
+```
+
+For details of these two functions, try type ?filter() and ?select() into the R console to check the help files yourself, or check [this page for filter()](https://dplyr.tidyverse.org/reference/filter.html) and [this page for select()](https://dplyr.tidyverse.org/reference/select.html). You can go directly to the "Examples" session.
+
+## Export Data
+
+After whatever you've done, you may want to save the new dataframe into a data file, so you can reuse it afterwards without going through all the changes again. You may also want to open the new data file in another software such as Stata or excel.
+
+Good news: You can easily write R data into basically all kinds of data files! This can include csv, xlsx, sas, spss, stata, and much more. I'm only showing you here how to save it as a csv file, which is the most commonly used data file extension.
+
+Here I'm exporting the dataframe I justed created using many filtering conditions, df_many, into a new csv file. I use the function write_csv(). In this function, the first parameter is the name of your dataframe; the second parameter is the new file name. You can use whatever file name you like! Just remember to attach the .csv extension.
+
+```{r}
+#| eval: false
+write_csv(df_many, file="outputs/df_updated.csv") 
+```
+
+A relative export path starts at the current **working directory**. This book configures chunk execution from the project root, so `outputs/df_updated.csv` is saved under the project's `outputs/` folder. Check the working directory with:
+
+```{r}
+getwd()
+```
+
+You need different functions to write data into different formats, for example:
+
+-   **write_dta()**: export to a stata file. Need to load the "haven" package.
+-   **write_sav()**: export to an spss file. Need to load the "haven" package.
+-   **write_xlsx()**: export to an excel file. Need to load the "writexl" package.
+
+This is the end of [the selecting variables and filtering observations chapter](02-subset-data.qmd)! Let me know if you have any questions. Again, you can try rendering this qmd file into a html/pdf/doc file using the Render button on top of the qmd file.
+
+Now complete the final exercise in a separate Quarto document and render it to check that your analysis is reproducible.
+
+## Final Exercise!
+
+Challenge yourself!! Complete the following with df_pisa:
+
+-   Keep only Japanese boys who are older than 16;
+-   Select the following variables only: cnt, cntstuid, age, immig, escs, joyscie;
+-   Arrange by immigration status (immig), and then by the descending order of escs (higher values first).
+
+Note that for every step, you need to save your new dataframe and work from there. You can use the same name so the original dataframe df_pisa will get updated at every step. I will show you how to do this more efficiently (avoid saving at every step) in our next chapter.
+
+Last, save the final dataframe into a new object called "df_final". Then export it to a csv file called "df_final.csv".
+
+```{r}
+#| eval: false
+
+```
+
+Inspect the selected dataset and explain how its variables and observations match the requested sample. Keep the code and checks together in your practice document.

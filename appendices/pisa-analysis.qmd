@@ -1,0 +1,32 @@
+# Using PISA for Research {#sec-pisa-analysis}
+
+PISA is useful for teaching because its student and school questionnaires connect to many education questions. Its analytical design also makes it important to distinguish a programming demonstration from a population estimate.
+
+## What the teaching files contain
+
+The early chapters use a selected PISA 2015 extract for Finland, Japan, and the United States. The modeling files retain the source's prepared questionnaire coding. `math_example` and `science_example` contain the first mathematics and science plausible values, matched to the selected student source by ID.
+
+These example columns are not observed individual test scores. The extracts omit survey design weights. Accordingly, ordinary t tests, ANOVA, correlations, and regressions in those chapters illustrate R syntax and conditional model interpretation. They do not produce design-correct PISA population inferences.
+
+## Keep plausible values separate
+
+OECD guidance explains that plausible values should not be averaged within students. Estimate the statistic separately using the plausible values, then combine the estimates and their uncertainty. The variability between plausible-value estimates is part of the assessment uncertainty. For details, consult the [OECD guide to preparing and analyzing PISA data](https://www.oecd.org/en/about/programmes/pisa/how-to-prepare-and-analyse-the-pisa-database.html).
+
+This is why the transformation chapter practices row means with quiz items rather than with plausible values. Retaining all ten plausible-value columns in the original student extract makes the difference visible.
+
+## Account for the survey design
+
+A research analysis needs the relevant final and replicate weights and the variance procedure for the chosen PISA cycle and estimand. It also needs a decision about the population represented by a pooled country analysis. A cluster-robust standard error by itself does not replace the full weighting and plausible-value procedure.
+
+The [OECD documentation](https://www.oecd.org/en/about/programmes/pisa/how-to-prepare-and-analyse-the-pisa-database.html) identifies software that supports these calculations, including `Rrepest` and `intsvy`. Follow a worked example for the exact cycle and verify the definitions of the weight variables in that cycle's documentation.
+
+## A research workflow
+
+1. Define the target population, cycle, countries, domain, and statistic or model.
+2. Obtain the original public-use files, relevant weights, plausible values, questionnaires, and technical documentation.
+3. Document joins, exclusions, questionnaire recoding, and any cross-country comparability decisions.
+4. Use an appropriate implementation to estimate the statistic with the design information and plausible values.
+5. Combine sampling and plausible-value uncertainty, then report the sample, population, and method clearly.
+6. Validate the implementation against a published or official worked example before extending it.
+
+Carry out this workflow with original PISA files containing the required design variables. The selected teaching extracts used in this book do not contain all inputs needed for a population analysis.

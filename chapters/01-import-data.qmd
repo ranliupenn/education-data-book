@@ -1,0 +1,186 @@
+# Importing Data and Working in Quarto {#sec-import-data}
+
+Import CSV and Stata data, inspect a data frame, and render a reproducible document.
+
+## Learning objectives
+
+- Import CSV and Stata files with explicit paths and packages.
+- Inspect dimensions, names, and labels without changing the inputs.
+- Explain how Quarto combines code and prose into a rendered chapter.
+
+## Hello, Quarto!
+
+You can write an analysis in a plain R script. Quarto adds prose, tables, and figures to the same source document, making the analysis easier to explain and reproduce. The worked examples in this book use Quarto source files (`.qmd`).
+
+**Quarto** is a multi-language, open-source publishing tool that support the combination of texts, figures, and codes in many programming languages into elegantly formatted output as documents, web pages, presentations, books, and more! For this course, we are using R codes for programming, and Markdown syntax for texts.
+
+**Markdown** is a very simple text formatting syntax; you can find basics about the Markdown language [here](https://quarto.org/docs/authoring/markdown-basics.html). If you prefer, you can click on "Visual" on the top left so it works more like a regular text editor (just like MS word).Quarto files combine Markdown texts and R script into the same document and can easily render it into nice-looking html/pdf/word documents, making it much easier to develop and replicate a quantitative study.
+
+Why is this particularly convenient for quantitative study? This is because we often need to run different models and try different transformations to our datasets, and every change will produce a whole new set of tables and figures. If you are analyzing data in R and then write your paper in MS Word or pdf, you will need to copy and paste the tables and figures every time you produce a new one. If you use Quarto instead, you don't have to do that! All new analyses will be updated in the document when you change the codes.
+
+You are reading the HTML edition. The chapter source is a `.qmd` file in the project's `chapters/` folder. Open it in RStudio to inspect and run the code.
+
+You already know how to write texts in Quarto. We can embed **R code chunk** along with the texts too!
+
+In the following code chunk, I'm asking R to calculate the square root of 2 for me. In the qmd file, click the play button (green arrow) on the top right corner of this chunk and see what happens!
+
+```{r}
+sqrt(2)
+```
+
+The play button will run all codes inside the same code chunk. Try this out:
+
+```{r}
+1+1
+5-3
+2^6
+9*9
+```
+
+The downward arrow will run all code chunks above this one.
+
+If you want, you can add comments in code chunks too. Simply add a \# sign before a line and R will reconize it as a comment, not code, so it will not run.
+
+```{r}
+# This is a comment
+354/7
+```
+
+Of course, R can do so much more than calculation! We will start with importing data.
+
+## Import Data
+
+### Import CSV Files
+
+Data could be stored in all sorts of different formats:csv, txt, xlsx, SAS, SPSS, Stata...R could read all of them as long as you use the correct **function**!
+
+We will start with a dataset in a **csv (comma-separated values)** file - a text file in which information is separated by commas. They are commonly used in spreadsheets and databases and usually you can open them in excel too.
+
+To do this, we will need a R **function**. R comes with some basic functions, but many more functions come in **packages**, so we often need to install a package first - we use the function **install.packages()** to do that, as described in the setup chapter.
+
+The good news is that for all packages, we only need to install them once! After that, all we need to do is to load them, or "library" them, using the **library()** function.
+
+To import a csv file, we first need to load the package called "readr".
+
+```{r}
+library(readr)
+```
+
+Just like **install.packages()**, **library()** is a R **function**. A function is always followed by parentheses, in which we feed **parameters**. Here, we feed the function with the package name we want.
+
+Now let's import the CSV data file using its project-root-relative path, "data/pisa/pisa-2015-selected.csv". This is a subset of the [Program for International Student Assessment (PISA)](https://www.oecd.org/en/data/datasets/pisa-2015-database.html). You can easily download The full PISA dataset from the website; it will be too large for the purpose of this chapter though. I use part of the 2015 PISA data to create this smaller dataset. Here I only kept data from the US, Japan, and Finland, and only kept selected variables.
+
+For csv files, we use a function from the readr package, **read_csv()**:
+
+```{r}
+df_pisa <- read_csv ("data/pisa/pisa-2015-selected.csv") 
+```
+
+Don't worry if you see messy messages! They are not errors or warnings; it's just R telling you what it did for you. If you don't like them, simply put "show_col_types=FALSE" in to the parentheses as instructed, and they'll disappear:
+
+```{r}
+df_pisa <- read_csv ("data/pisa/pisa-2015-selected.csv", show_col_types = FALSE)
+```
+
+What exactly did we do in this one code line?
+
+-   **read_csv()** is the **function**;
+-   **"data/pisa/pisa-2015-selected.csv"** is the **parameter**, here it is the file name; note that you need the quotation marks for file names.
+-   The assignment arrow, **<\-**, means we are saving this dataset into an **object**;
+-   **df_pisa** is the name of the object. You can choose any name you want for this object (there are some conventions though).
+
+The dataset is now imported in to the R environment, and saved in an R **object** called **df_pisa**. We could do some basic explorations!
+
+First we want to check how many rows and columns are there in this dataset. The function **dim()** (which means "dimensions") can help us to do that!
+
+```{r}
+dim(df_pisa)
+```
+
+How about checking the names of the variables?
+
+```{r}
+names(df_pisa)
+```
+
+We can also have a quick look at the top 10 rows of the dataset:
+
+```{r}
+#| results: hide
+head(df_pisa, 10)
+```
+
+Or the last five rows!
+
+```{r}
+#| results: hide
+tail(df_pisa, 5)
+```
+
+I'll show you how to present tables in nicer ways later. :)
+
+### Import Stata Files
+
+Let's try a different data format now! R could easily import Stata files, and even show its data labels. But to do that, we need two new packages:
+
+```{r}
+library(haven)
+library(labelled)
+df_seda <- read_dta("data/seda/seda-county-v3.dta") 
+```
+
+Look at all variable names:
+
+```{r}
+names(df_seda)
+```
+
+Can you check the dimension (number of rows and columns) of this dataset?
+
+```{r}
+# Write your own code here!
+dim(df_seda)
+```
+
+Can you show the top 5 rows of this dataset? Create a code chunk and add your own code!
+```{r}
+#| results: hide
+head(df_seda)
+```
+
+Stata files often come data labels, which are more detailed explanations/definitions of the variables. Using the look_for() function, we could take a look at these labels:
+
+```{r}
+look_for(df_seda)
+```
+
+It's not very easy to read here! You can save this codebook into an object, and then open a new window to look at it more closely using the function **View()**:
+
+```{r}
+# First save the codebook in an object:
+seda_codebook<- look_for(df_seda)
+# Then use the view() function to view it in a new window:
+# View(seda_codebook)
+```
+
+`labelled::look_for()` can inspect data frames imported from several formats. Labels are available only when they were retained or supplied; they are not guaranteed by a file extension.
+
+### How About Other Data Formats?
+
+You can always google (or ask AI) the correct function to import different data files. But R can actually help you find the correct function to import data!
+
+Simply click on File -\> Import Data, then choose from the list. You can choose the file location, and then copy the codes from the lower right window .
+
+What package and function does R tell you to use for importing an **excel** file?
+
+If you already know which dataset you want to use for your final project, what format is it in?
+
+## Render a qmd File
+
+Now Let's render this qmd file into an html file!
+
+Use the **Render** button in RStudio or run `quarto render` from the project Terminal. Quarto combines prose, enabled code, and its output. This project currently configures HTML; other formats need additional configuration and may need additional software.
+
+In this book project, the result is written under `_book/`, with the introduction at `_book/index.html`. Use `quarto preview` to browse the local book.
+
+If rendering stops, read the first error message and check the named package or file path. See [Getting started](00-getting-started.qmd) for setup and troubleshooting.
